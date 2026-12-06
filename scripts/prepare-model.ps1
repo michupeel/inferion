@@ -54,7 +54,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $strataTools "qwen4_split_gguf.py"))
 
 $source = [System.IO.DirectoryInfo]::new((Resolve-Path -LiteralPath $ModelDir))
 if (-not $source.Exists) { throw "Model directory does not exist: $($source.FullName)" }
-$cache = [System.IO.DirectoryInfo]::new((Join-Path $repoRoot $CacheDir))
+# Handle both absolute and relative CacheDir paths
+$cachePath = if ([System.IO.Path]::IsPathRooted($CacheDir)) { $CacheDir } else { Join-Path $repoRoot $CacheDir }
+$cache = [System.IO.DirectoryInfo]::new($cachePath)
 if (-not $cache.Exists) { New-Item -ItemType Directory -Path $cache.FullName | Out-Null }
 
 Write-Section "Preflight"

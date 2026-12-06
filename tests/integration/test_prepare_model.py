@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-from scripts.inference_model import REPOSITORY, inspect_source
+from scripts.inference_model import REPOSITORY, inspect_source, upstream
 
 
 @unittest.skipUnless(os.environ.get("INFERION_TEST_QWEN_GGUF"), "set INFERION_TEST_QWEN_GGUF")
@@ -17,6 +17,7 @@ class PreparationInspectionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.model = Path(os.environ["INFERION_TEST_QWEN_GGUF"])
+        upstream()  # Set up Strata tools path
 
     def test_inspect_reports_compatible_split_and_ple(self):
         manifest, expected = inspect_source(self.model)
