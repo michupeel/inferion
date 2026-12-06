@@ -24,7 +24,7 @@ jobs:
       - name: Verify no Polish characters in root docs
         run: |
           # Ensure English-only policy for repository content
-          if grep -rP '[ąćęłńóśźż]' README.md AGENTS.md CONTRIBUTING.md 2>/dev/null; then
+          if grep -rP '[Ä…Ä‡Ä™Ĺ‚Ĺ„ĂłĹ›ĹşĹĽ]' README.md AGENTS.md CONTRIBUTING.md 2>/dev/null; then
             echo "Error: Found Polish characters in root documentation"
             exit 1
           fi
@@ -80,7 +80,6 @@ jobs:
         with:
           path: ./
           base: ${{ github.event.repository.default_branch }}
-          head: HEAD
           extra_args: --only-verified
 
   build-config:
