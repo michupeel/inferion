@@ -12,7 +12,7 @@
 
 namespace inferion::kernels {
 
-// CPU reference dequantization for IQ4_XS
+// CPU reference dequantization for IQ4_XS (always available, host + device)
 inline void dequantize_iq4xs_cpu(const block_iq4_xs* blocks, float* output, int num_blocks) {
     for (int b = 0; b < num_blocks; ++b) {
         const float d = INFERION_FP16_TO_FP32(blocks[b].d);
@@ -28,6 +28,11 @@ inline void dequantize_iq4xs_cpu(const block_iq4_xs* blocks, float* output, int 
         }
     }
 }
+
+// Device kernels and launchers below require nvcc; skip them when this header
+// is included from plain C++ translation units (CPU-only tests) by defining
+// INFERION_CPU_ONLY_KERNELS.
+#ifndef INFERION_CPU_ONLY_KERNELS
 
 __global__ void gemv_iq4xs_unfused(const block_iq4_xs* __restrict__ W, const half* __restrict__ x, half* __restrict__ y, int rows, int cols) {
     int row = blockIdx.x * blockDim.x + threadIdx.x;
@@ -85,5 +90,7 @@ inline void launch_gemv_iq4xs_unfused(const block_iq4_xs* dW, const half* dx, ha
 inline void launch_gemv_iq4xs_warp(const block_iq4_xs* dW, const half* dx, half* dy, int rows, int cols, cudaStream_t s=0) {
     gemv_iq4xs_warp<32><<<(rows+7)/8, 256, 0, s>>>(dW, dx, dy, rows, cols);
 }
+
+#endif  // INFERION_CPU_ONLY_KERNELS
 
 }  // namespace inferion::kernels

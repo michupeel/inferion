@@ -1,4 +1,4 @@
-// Inferion Kernel Lab — Quantized GEMV Benchmark for SM86
+// Inferion Kernel Lab ï¿½ Quantized GEMV Benchmark for SM86
 #include "inferion/kernels/bench_harness.h"
 #include "inferion/kernels/model_workloads.h"
 #include "inferion/kernels/numerical_correctness.h"
@@ -67,12 +67,26 @@ QuantizedTestWeights generate_quantized_weights(Format fmt, int rows, int cols, 
     result.format = fmt;
     result.rows = rows;
     result.cols = cols;
-    
+
+    // Deterministic nonzero fixtures: round total element count up to whole
+    // quantization blocks so the generator, dequantizer, and kernels agree on
+    // block layout even for non-multiple dimensions (e.g. 257-row workloads).
+    int block_elems = 0;
+    switch (fmt) {
+        case Format::Q8_0:     block_elems = QK8_0; break;
+        case Format::IQ4_XS:   block_elems = QK_K; break;
+        case Format::Q4_K:     block_elems = QK_K; break;
+        case Format::Q6_K:     block_elems = QK_K; break;
+        case Format::NVFP4_SW: block_elems = QK_NVFP4; break;
+        default: break;
+    }
+    const int total_elems = ((rows * cols + block_elems - 1) / block_elems) * block_elems;
+
     std::mt19937 rng(seed);
     
     switch (fmt) {
         case Format::Q8_0: {
-            int num_blocks = ((rows * cols) + QK8_0 - 1) / QK8_0;
+            int num_blocks = total_elems / QK8_0;
             result.data.resize(num_blocks * sizeof(block_q8_0));
             for (int b = 0; b < num_blocks; ++b) {
                 block_q8_0& blk = reinterpret_cast<block_q8_0*>(result.data.data())[b];
@@ -85,7 +99,7 @@ QuantizedTestWeights generate_quantized_weights(Format fmt, int rows, int cols, 
             break;
         }
         case Format::IQ4_XS: {
-            int num_blocks = ((rows * cols) + QK_K - 1) / QK_K;
+            int num_blocks = total_elems / QK_K;
             result.data.resize(num_blocks * sizeof(block_iq4_xs));
             for (int b = 0; b < num_blocks; ++b) {
                 block_iq4_xs& blk = reinterpret_cast<block_iq4_xs*>(result.data.data())[b];
@@ -97,7 +111,7 @@ QuantizedTestWeights generate_quantized_weights(Format fmt, int rows, int cols, 
             break;
         }
         case Format::Q4_K: {
-            int num_blocks = ((rows * cols) + QK_K - 1) / QK_K;
+            int num_blocks = total_elems / QK_K;
             result.data.resize(num_blocks * sizeof(block_q4_K));
             for (int b = 0; b < num_blocks; ++b) {
                 block_q4_K& blk = reinterpret_cast<block_q4_K*>(result.data.data())[b];
@@ -109,7 +123,7 @@ QuantizedTestWeights generate_quantized_weights(Format fmt, int rows, int cols, 
             break;
         }
         case Format::Q6_K: {
-            int num_blocks = ((rows * cols) + QK_K - 1) / QK_K;
+            int num_blocks = total_elems / QK_K;
             result.data.resize(num_blocks * sizeof(block_q6_K));
             for (int b = 0; b < num_blocks; ++b) {
                 block_q6_K& blk = reinterpret_cast<block_q6_K*>(result.data.data())[b];
@@ -121,7 +135,7 @@ QuantizedTestWeights generate_quantized_weights(Format fmt, int rows, int cols, 
             break;
         }
         case Format::NVFP4_SW: {
-            int num_blocks = ((rows * cols) + QK_NVFP4 - 1) / QK_NVFP4;
+            int num_blocks = total_elems / QK_NVFP4;
             result.data.resize(num_blocks * sizeof(block_nvfp4));
             for (int b = 0; b < num_blocks; ++b) {
                 block_nvfp4& blk = reinterpret_cast<block_nvfp4*>(result.data.data())[b];
@@ -138,8 +152,12 @@ QuantizedTestWeights generate_quantized_weights(Format fmt, int rows, int cols, 
     return result;
 }
 
+// Dequantize an entire quantized weight buffer into a dense row-major matrix.
+// The output always has qw.rows * qw.cols elements; the last partial block is
+// zero-padded so kernels and reference see identical (zero) contributions.
 std::vector<float> cpu_dequantize(const QuantizedTestWeights& qw) {
-    std::vector<float> output(qw.rows * qw.cols);
+    const size_t total = (size_t)qw.rows * qw.cols;
+    std::vector<float> output(total, 0.0f);
     switch (qw.format) {
         case Format::Q8_0: {
             const block_q8_0* blocks = reinterpret_cast<const block_q8_0*>(qw.data.data());
@@ -170,6 +188,7 @@ std::vector<float> cpu_dequantize(const QuantizedTestWeights& qw) {
     return output;
 }
 
+// Independent CPU reference GEMV: y[r] = sum_c W[r,c] * x[c] in double precision.
 std::vector<double> cpu_reference_gemv(const std::vector<float>& W, const std::vector<half>& x, int rows, int cols) {
     std::vector<double> y(rows, 0.0);
     for (int r = 0; r < rows; ++r) {

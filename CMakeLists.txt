@@ -41,12 +41,33 @@ set_target_properties(kernel_lab_quantized PROPERTIES
 )
 target_include_directories(kernel_lab_quantized PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
+# Kernel Lab diagnostic (correctness isolation: sentinel buffers, CPU references,
+# both warp and unfused variants for all five quantization formats)
+add_executable(kernel_lab_diagnostic benchmarks/kernels/kernel_lab_diagnostic.cu)
+set_target_properties(kernel_lab_diagnostic PROPERTIES
+    CUDA_SEPARABLE_COMPILATION ON
+    POSITION_INDEPENDENT_CODE ON
+)
+target_include_directories(kernel_lab_diagnostic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+
 # Quantization format tests (CPU-only, no CUDA required for execution)
 add_executable(test_quant_standalone tests/quantization/test_quant_standalone.cpp)
 set_target_properties(test_quant_standalone PROPERTIES
     POSITION_INDEPENDENT_CODE ON
 )
 target_include_directories(test_quant_standalone PRIVATE 
+    ${CMAKE_SOURCE_DIR}/include 
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
+
+# IQ4_XS / NVFP4 fixture generator tests (CPU-only, no CUDA required for execution)
+add_executable(test_fixture_generators tests/quantization/test_fixture_generators.cpp)
+set_target_properties(test_fixture_generators PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+)
+target_compile_definitions(test_fixture_generators PRIVATE INFERION_CPU_ONLY_KERNELS=1)
+target_include_directories(test_fixture_generators PRIVATE 
     ${CMAKE_SOURCE_DIR}/include 
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}

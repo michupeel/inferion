@@ -32,6 +32,11 @@ inline void dequantize_nvfp4_cpu(const block_nvfp4* blocks, float* output, int n
     }
 }
 
+// Device kernels and launchers below require nvcc; skip them when this header
+// is included from plain C++ translation units (CPU-only tests) by defining
+// INFERION_CPU_ONLY_KERNELS.
+#ifndef INFERION_CPU_ONLY_KERNELS
+
 __global__ void gemv_nvfp4_unfused(const block_nvfp4* __restrict__ W, const half* __restrict__ x, half* __restrict__ y, int rows, int cols) {
     int row = blockIdx.x * blockDim.x + threadIdx.x;
     if (row >= rows) return;
@@ -91,5 +96,7 @@ inline void launch_gemv_nvfp4_unfused(const block_nvfp4* dW, const half* dx, hal
 inline void launch_gemv_nvfp4_warp(const block_nvfp4* dW, const half* dx, half* dy, int rows, int cols, cudaStream_t s=0) {
     gemv_nvfp4_warp<32><<<(rows+7)/8, 256, 0, s>>>(dW, dx, dy, rows, cols);
 }
+
+#endif  // INFERION_CPU_ONLY_KERNELS
 
 }  // namespace inferion::kernels
