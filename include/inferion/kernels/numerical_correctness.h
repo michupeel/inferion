@@ -37,17 +37,16 @@ inline ErrorMetrics compute_error_metrics(
     for (size_t i = 0; i < n; ++i) {
         float tv = test[i];
         
-        // Check for NaN/Inf in test output
-        if (std::isnan(tv)) { 
+        const double rv = ref[i];
+        if (std::isnan(tv) || std::isnan(rv)) {
             m.nan_count++; 
             continue; 
         }
-        if (std::isinf(tv)) { 
+        if (std::isinf(tv) || std::isinf(rv)) {
             m.inf_count++; 
             continue; 
         }
         
-        double rv = ref[i];
         double diff = std::abs((double)tv - rv);
         
         sum_abs += diff; 

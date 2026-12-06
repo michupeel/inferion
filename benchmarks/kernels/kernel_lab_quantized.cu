@@ -1,6 +1,6 @@
 // Inferion Kernel Lab � Quantized GEMV Benchmark for SM86
 #include "inferion/kernels/model_workloads.h"
-#include "inferion/kernels/numerical_correctness.h"
+#include "inferion/kernels/half_dot_product.h"
 #include "kernels/sm86/quantized_fixtures.h"
 
 #include <cstdio>
@@ -49,15 +49,16 @@ static std::string get_git_commit() {
 }
 
 struct BenchmarkResult {
-    std::string format, kernel_variant;
+    std::string workload, format, kernel_variant;
     int rows, cols;
     double median_ms, p95_ms, bandwidth_gbs;
     bool correctness_passed;
-    double rel_l2_error, cosine_similarity;
+    HalfOutputComparison comparison;
 };
 
 BenchmarkResult run_benchmark(const Workload& workload, Format format, const std::string& kernel_variant, int warmup_iters, int measure_iters) {
     BenchmarkResult result;
+    result.workload = workload.name;
     result.format = format_name(format);
     result.kernel_variant = kernel_variant;
     result.rows = workload.rows;
@@ -70,7 +71,8 @@ BenchmarkResult run_benchmark(const Workload& workload, Format format, const std
     
     auto x_host = generate_fixture_input(workload.cols);
 
-    auto ref_output = cpu_reference_gemv(W_cpu, x_host, workload.rows, workload.cols);
+    std::vector<double> abs_products;
+    const auto ref_output = cpu_reference_gemv(W_cpu, x_host, workload.rows, workload.cols, &abs_products);
     
     void *dW, *dx, *dy;
     size_t weight_bytes = qw.data.size();
@@ -84,7 +86,6 @@ BenchmarkResult run_benchmark(const Workload& workload, Format format, const std
     INFERION_CUDA_CHECK(cudaMemcpy(dW, qw.data.data(), weight_bytes, cudaMemcpyHostToDevice));
     INFERION_CUDA_CHECK(cudaMemcpy(dx, x_host.data(), input_bytes, cudaMemcpyHostToDevice));
     
-    // Warmup and timing would go here - abbreviated for space
     auto launch_kernel = [&]() {
         switch (format) {
             case Format::Q8_0:
@@ -150,20 +151,54 @@ BenchmarkResult run_benchmark(const Workload& workload, Format format, const std
     std::vector<float> y_float(workload.rows);
     for (int i = 0; i < workload.rows; ++i) y_float[i] = __half2float(y_host[i]);
     
-    auto metrics = compute_error_metrics(ref_output, y_float);
-    auto tolerance = get_tolerance(format_name(format));
-    result.correctness_passed = passes_gate(metrics, tolerance);
-    result.rel_l2_error = metrics.relative_l2_error;
-    result.cosine_similarity = metrics.cosine_similarity;
-    
+    result.comparison = compare_half_dot_products(ref_output, abs_products, y_float,
+        quantized_fp32_roundings(format, workload.cols, kernel_variant == "warp"), workload.cols);
+    result.correctness_passed = result.comparison.passed();
+    const auto& high = result.comparison.high_precision;
+    const auto& rounded = result.comparison.rounded_reference;
+
     printf("  Median: %.3f ms | P95: %.3f ms | BW: %.1f GB/s\n", result.median_ms, result.p95_ms, result.bandwidth_gbs);
-    printf("  Correctness: %s (L2=%.4f, cos=%.6f)\n", result.correctness_passed ? "PASS" : "FAIL", result.rel_l2_error, result.cosine_similarity);
-    
+    printf("  Correctness: %s | FP64 max=%.8g mean=%.8g L2=%.8g | rounded max=%.8g mean=%.8g L2=%.8g\n",
+           result.correctness_passed ? "PASS" : "FAIL", high.max_abs_error, high.mean_abs_error, high.relative_l2_error,
+           rounded.max_abs_error, rounded.mean_abs_error, rounded.relative_l2_error);
+    printf("  Exact FP16: %zu/%d | outside roundoff bound: %zu | NaN: %d | Inf: %d | previous gate: %s\n",
+           result.comparison.exact_half_matches, workload.rows, result.comparison.outside_roundoff_bound,
+           high.nan_count, high.inf_count, diagnose_gate_failure(high, get_tolerance(result.format)).c_str());
+
     cudaFree(dW);
     cudaFree(dx);
     cudaFree(dy);
     
     return result;
+}
+
+// Reproduce the error due solely to the output store, with the real benchmark fixtures.
+int audit_fp16_rounding(const std::vector<Workload>& workloads) {
+    int legacy_pass = 0, total = 0;
+    bool passed = true;
+    for (const auto& workload : workloads) {
+        const auto input = generate_fixture_input(workload.cols);
+        for (auto format : quantized_formats) {
+            std::vector<double> abs_products;
+            const auto fixture = generate_quantized_weights(format, workload.rows, workload.cols);
+            const auto reference = cpu_reference_gemv(cpu_dequantize(fixture), input, workload.rows,
+                                                       workload.cols, &abs_products);
+            std::vector<float> rounded;
+            rounded.reserve(reference.size());
+            for (double value : reference) rounded.push_back(round_to_binary16(value));
+            const auto compare = compare_half_dot_products(reference, abs_products, rounded,
+                quantized_fp32_roundings(format, workload.cols, true), workload.cols);
+            const auto legacy = get_tolerance(format_name(format));
+            legacy_pass += passes_gate(compare.high_precision, legacy);
+            ++total;
+            passed &= compare.passed();
+            printf("%s %s: FP16 rounding %s, L2=%.12g; previous gate: %s\n", workload.name.c_str(),
+                   format_name(format), compare.passed() ? "PASS" : "FAIL", compare.high_precision.relative_l2_error,
+                   diagnose_gate_failure(compare.high_precision, legacy).c_str());
+        }
+    }
+    printf("Previous gate: %d/%d passed on exact FP16-rounded outputs\n", legacy_pass, total);
+    return passed ? 0 : 1;
 }
 
 int main(int argc, char** argv) {
@@ -176,12 +211,21 @@ int main(int argc, char** argv) {
     
     std::string profile = "standard";
     int device_id = 0;
+    bool cpu_rounding_audit = false;
     
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--profile" && i + 1 < argc) profile = argv[++i];
         else if (arg == "--device" && i + 1 < argc) device_id = atoi(argv[++i]);
+        else if (arg == "--cpu-rounding-audit") cpu_rounding_audit = true;
+        else {
+            fprintf(stderr, "Usage: %s [--profile quick|standard|thorough] [--device N] [--cpu-rounding-audit]\n", argv[0]);
+            return 2;
+        }
     }
+    if (profile != "quick" && profile != "standard" && profile != "thorough") return 2;
+    const auto workloads = get_gemv_workloads_for_profile(profile);
+    if (cpu_rounding_audit) return audit_fp16_rounding(workloads);
     
     INFERION_CUDA_CHECK(cudaSetDevice(device_id));
     
@@ -189,21 +233,11 @@ int main(int argc, char** argv) {
     INFERION_CUDA_CHECK(cudaGetDeviceProperties(&prop, device_id));
     printf("Device %d: %s (SM%d%d)\n", device_id, prop.name, prop.major, prop.minor);
     
-    auto workloads = get_representative_workloads();
-    if (profile == "quick") {
-        std::vector<Workload> filtered;
-        for (const auto& w : workloads) {
-            if (w.rows <= 1024 && w.cols <= 1024) filtered.push_back(w);
-        }
-        workloads = filtered;
-    }
-    
     printf("Workloads: %zu | Profile: %s\n", workloads.size(), profile.c_str());
     
     std::vector<BenchmarkResult> results;
     
     for (const auto& wl : workloads) {
-        if (wl.name == "output_head") continue;
         for (Format fmt : quantized_formats) {
             results.push_back(run_benchmark(wl, fmt, "warp", 10, 50));
         }
@@ -224,12 +258,20 @@ int main(int argc, char** argv) {
         
         for (size_t i = 0; i < results.size(); ++i) {
             const auto& r = results[i];
-            json << "    {\"format\":\"" << r.format << "\",\"kernel_variant\":\"" << r.kernel_variant << "\",";
+            json << "    {\"workload\":\"" << r.workload << "\",\"tokens\":1,\"format\":\"" << r.format << "\",\"kernel_variant\":\"" << r.kernel_variant << "\",";
             json << "\"rows\":" << r.rows << ",\"cols\":" << r.cols << ",";
             json << "\"median_ms\":" << r.median_ms << ",\"p95_ms\":" << r.p95_ms << ",";
             json << "\"bandwidth_gbs\":" << r.bandwidth_gbs << ",";
             json << "\"correctness_passed\":" << (r.correctness_passed ? "true" : "false") << ",";
-            json << "\"rel_l2_error\":" << r.rel_l2_error << ",\"cosine_similarity\":" << r.cosine_similarity << "}";
+            const auto& high = r.comparison.high_precision;
+            const auto& rounded = r.comparison.rounded_reference;
+            json << "\"rel_l2_error\":" << high.relative_l2_error << ",\"cosine_similarity\":" << high.cosine_similarity
+                 << ",\"max_abs_error\":" << high.max_abs_error << ",\"mean_abs_error\":" << high.mean_abs_error
+                 << ",\"rounded_rel_l2_error\":" << rounded.relative_l2_error << ",\"rounded_max_abs_error\":" << rounded.max_abs_error
+                 << ",\"rounded_mean_abs_error\":" << rounded.mean_abs_error
+                 << ",\"exact_half_matches\":" << r.comparison.exact_half_matches
+                 << ",\"outside_roundoff_bound\":" << r.comparison.outside_roundoff_bound
+                 << ",\"nan_count\":" << high.nan_count << ",\"inf_count\":" << high.inf_count << "}";
             if (i + 1 < results.size()) json << ",";
             json << "\n";
         }

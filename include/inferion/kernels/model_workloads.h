@@ -1,6 +1,6 @@
 // Inferion Kernel Lab — Model workload definitions for Qwen4-35B-A3B
 // Source: qwengine/src/core/model_dims.h @ 93bb63a8dc88311b7d2fa682ee0d9b8169db8065
-// Verified against HuggingFace Qwen/Qwen4-35B-A3B model card (BF16: 56.8B params)
+// GEMV workloads use one activation vector for each selected projection shape.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -88,7 +88,7 @@ struct Workload {
     bool skip_in_quick_profile = false;  // Skip in quick profile to save time
 };
 
-inline std::vector<Workload> get_representative_workloads() {
+inline std::vector<Workload> get_decode_gemv_workloads() {
     return {
         // GDN projections (30 layers)
         {"decode_gdn_qkv", "GDN QKV projection (T=1)", 
@@ -125,24 +125,10 @@ inline std::vector<Workload> get_representative_workloads() {
          ModelDims::kGrLowRank, ModelDims::kStreamHidden, 1, 
          "model_dims.h:kGrLowRank=256,kStreamHidden=8192"},
          
-        // Verification widths for speculative decoding
-        {"verify_gdn_qkv_t4", "GDN QKV verification (T=4)", 
-         ModelDims::kGdnQkvzRows, ModelDims::kStreamHidden, 4, 
-         "DFlash2 block_size=8,typical T=4"},
-         
-        {"verify_gdn_qkv_t8", "GDN QKV verification (T=8)", 
-         ModelDims::kGdnQkvzRows, ModelDims::kStreamHidden, 8, 
-         "DFlash2 max step tokens=8"},
-         
-        {"verify_moe_expert_t4", "Expert gate+up fused (T=4)", 
-         ModelDims::kExpertInter*2, ModelDims::kStreamHidden, 4, 
-         "Fused gate|up SwiGLU T=4"},
-         
-        // Prefill workload
-        {"prefill_gdn_qkv", "GDN QKV prefill (512 tokens)", 
-         ModelDims::kGdnQkvzRows, ModelDims::kStreamHidden, 512, 
-         "Prefill chunk 512 tokens"},
-         
+        {"decode_moe_expert_gate_up", "Fused expert gate and up projection (T=1)",
+         ModelDims::kExpertInter * 2, ModelDims::kStreamHidden, 1,
+         "model_dims.h:kExpertInter=512,kStreamHidden=8192"},
+
         // Output head - skip in quick profile due to large vocab size
         {"output_head", "LM head projection (T=1)", 
          ModelDims::kVocab, ModelDims::kStreamHidden, 1, 
@@ -150,35 +136,18 @@ inline std::vector<Workload> get_representative_workloads() {
     };
 }
 
-inline std::vector<int32_t> get_verification_widths() { 
-    return {1, 2, 4, 8, 16, 32, 64}; 
-}
+inline std::vector<Workload> get_gemv_workloads_for_profile(const std::string& profile) {
+    auto workloads = get_decode_gemv_workloads();
+    if (profile == "thorough") return workloads;
 
-// Get workloads appropriate for a given profile
-inline std::vector<Workload> get_workloads_for_profile(const std::string& profile) {
-    auto all = get_representative_workloads();
-    
-    if (profile == "quick") {
-        // Filter out output_head and large prefill workloads
-        std::vector<Workload> filtered;
-        for (const auto& w : all) {
-            if (!w.skip_in_quick_profile && w.tokens <= 64) {
-                filtered.push_back(w);
-            }
-        }
-        return filtered;
-    } else if (profile == "standard") {
-        // Include most workloads except very large prefill
-        std::vector<Workload> filtered;
-        for (const auto& w : all) {
-            if (!w.skip_in_quick_profile || w.tokens <= 512) {
-                filtered.push_back(w);
-            }
-        }
-        return filtered;
-    } else {  // thorough
-        return all;
+    std::vector<Workload> selected;
+    constexpr int64_t quick_element_limit = 4 * 1024 * 1024;
+    for (const auto& work : workloads) {
+        if (work.skip_in_quick_profile) continue;
+        if (profile == "quick" && int64_t{work.rows} * work.cols > quick_element_limit) continue;
+        selected.push_back(work);
     }
+    return selected;
 }
 
 }  // namespace inferion::kernels

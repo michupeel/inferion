@@ -78,6 +78,13 @@ Maintain qwengine and Strata as separately managed, pinned upstream references:
 - Use reproducible dependency acquisition scripts or submodules where appropriate
 - Keep the production Strata installation completely independent
 
+### Upstream-first implementation
+
+- Evaluate complete, maintained upstream subsystems before implementing an inference primitive. Prefer a compatible pinned module when it shortens the path to validated model inference.
+- Verify license and dependency obligations before linking, transferring or modifying upstream code. Preserve original notices and Git authorship and record the pin, source paths and local changes in the provenance registry.
+- Keep upstream baselines independently buildable and distinguish them from Inferion research kernels and optimization candidates. Use upstream parity before claiming a candidate is faster.
+- Focus original implementation on measured gaps in Ampere execution, grouped MoE, wide verification, MTP and DFlash2, heterogeneous execution, long context and memory scheduling.
+
 ## 9. Releases and Versioning
 
 - Semantic Versioning; initial development in 0.x series

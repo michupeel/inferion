@@ -1,5 +1,5 @@
 // Inferion Kernel Lab diagnostic for shared CPU fixtures and CUDA GEMV.
-#include "inferion/kernels/numerical_correctness.h"
+#include "inferion/kernels/half_dot_product.h"
 #include "kernels/sm86/quantized_fixtures.h"
 
 #include <cstdlib>
@@ -18,6 +18,7 @@ struct DiagnosticResult {
     double rel_l2_error = 0.0;
     double cosine_similarity = 0.0;
     double max_abs_error = 0.0;
+    double rounded_max_abs_error = 0.0;
 };
 
 template<class Block>
@@ -91,7 +92,8 @@ bool check_cpu_reference(const QuantizedTestWeights& fixture, const std::vector<
 }
 
 DiagnosticResult run_gpu_diagnostic(const QuantizedTestWeights& qw, const std::vector<half>& x_host,
-                                    const std::vector<double>& ref_output, const std::string& variant) {
+                                    const std::vector<double>& ref_output, const std::vector<double>& abs_products,
+                                    const std::string& variant) {
     const auto fmt = qw.format;
     const int rows = qw.rows, cols = qw.cols;
     DiagnosticResult dr;
@@ -162,9 +164,11 @@ DiagnosticResult run_gpu_diagnostic(const QuantizedTestWeights& qw, const std::v
     std::vector<float> y_float(rows);
     for (int i = 0; i < rows; ++i) y_float[i] = __half2float(y_host[i]);
 
-    auto metrics = compute_error_metrics(ref_output, y_float);
-    auto tolerance = get_tolerance(format_name(fmt));
-    dr.passed = passes_gate(metrics, tolerance);
+    const auto comparison = compare_half_dot_products(ref_output, abs_products, y_float,
+        quantized_fp32_roundings(fmt, cols, variant == "warp"), cols);
+    const auto& metrics = comparison.high_precision;
+    dr.passed = comparison.passed();
+    dr.rounded_max_abs_error = comparison.rounded_reference.max_abs_error;
     dr.rel_l2_error = metrics.relative_l2_error;
     dr.cosine_similarity = metrics.cosine_similarity;
     dr.max_abs_error = metrics.max_abs_error;
@@ -173,7 +177,9 @@ DiagnosticResult run_gpu_diagnostic(const QuantizedTestWeights& qw, const std::v
         dr.passed = false;
         dr.failure_reason = std::to_string(sentinel_hits) + " output rows still hold sentinel value";
     } else if (!dr.passed) {
-        dr.failure_reason = diagnose_gate_failure(metrics, tolerance);
+        dr.failure_reason = std::to_string(comparison.outside_roundoff_bound) +
+                            " rows outside FP32 accumulation and FP16 rounding bound (NaN=" +
+                            std::to_string(metrics.nan_count) + ", Inf=" + std::to_string(metrics.inf_count) + ")";
     }
 
     cudaFree(dW);
@@ -211,15 +217,16 @@ int main(int argc, char** argv) {
 
     struct PreparedFixture {
         QuantizedTestWeights weights;
-        std::vector<double> reference;
+        std::vector<double> reference, abs_products;
     };
     std::vector<PreparedFixture> fixtures;
     for (auto fmt : quantized_formats) {
         auto weights = generate_quantized_weights(fmt, diagnostic_size, diagnostic_size);
         const auto decoded = cpu_dequantize(weights);
-        auto reference = cpu_reference_gemv(decoded, input, diagnostic_size, diagnostic_size);
+        std::vector<double> abs_products;
+        auto reference = cpu_reference_gemv(decoded, input, diagnostic_size, diagnostic_size, &abs_products);
         if (check_cpu_reference(weights, decoded, reference)) {
-            fixtures.push_back({std::move(weights), std::move(reference)});
+            fixtures.push_back({std::move(weights), std::move(reference), std::move(abs_products)});
         }
     }
 
@@ -237,11 +244,12 @@ int main(int argc, char** argv) {
     int passed = 0, failed = 0;
     for (const auto& fixture : fixtures) {
         for (const char* variant : {"warp", "unfused"}) {
-            const auto dr = run_gpu_diagnostic(fixture.weights, input, fixture.reference, variant);
+            const auto dr = run_gpu_diagnostic(fixture.weights, input, fixture.reference, fixture.abs_products, variant);
             printf("[%s/%s] %s", dr.format.c_str(), dr.kernel_variant.c_str(), dr.passed ? "PASS" : "FAIL");
             if (dr.passed) {
                 ++passed;
-                printf(" (L2=%.6f, cos=%.6f, max_abs=%.4f)\n", dr.rel_l2_error, dr.cosine_similarity, dr.max_abs_error);
+                printf(" (L2=%.6f, cos=%.6f, FP64 max_abs=%.4f, FP16 max_abs=%.4f)\n",
+                       dr.rel_l2_error, dr.cosine_similarity, dr.max_abs_error, dr.rounded_max_abs_error);
             } else {
                 ++failed;
                 printf(" - %s\n", dr.failure_reason.c_str());

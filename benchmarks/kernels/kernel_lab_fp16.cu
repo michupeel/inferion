@@ -31,19 +31,13 @@ int main(int argc, char** argv) {
     cudaDeviceProp prop; INFERION_CUDA_CHECK(cudaGetDeviceProperties(&prop,dev));
     printf("Device %d: %s (SM%d%d)\n",dev,prop.name,prop.major,prop.minor);
 
-    auto wls = get_representative_workloads();
-    if(profile=="quick") {
-        std::vector<Workload> filtered;
-        for(const auto& w : wls) if(w.tokens <= 1) filtered.push_back(w);
-        wls = filtered;
-    }
+    auto wls = get_gemv_workloads_for_profile(profile);
     printf("Workloads: %d | Profile: %s\n\n",(int)wls.size(),profile.c_str());
 
     int warmup=(profile=="thorough")?50:10, iters=(profile=="thorough")?500:(profile=="quick"?20:100);
     std::vector<BenchRecord> results;
 
     for(const auto& wl : wls) {
-        if(profile=="quick"&&wl.rows>50000){printf("SKIP %s\n\n",wl.name.c_str());continue;}
         printf("%s (%dx%d T=%d)\n",wl.name.c_str(),wl.rows,wl.cols,wl.tokens);
 
         std::mt19937 rng(42); std::normal_distribution<float> dist(0.f,1.f);

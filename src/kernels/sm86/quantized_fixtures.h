@@ -30,6 +30,27 @@ struct QuantizedTestWeights {
     std::vector<uint8_t> data;
 };
 
+inline int quantized_block_elements(Format fmt) {
+    switch (fmt) {
+        case Format::Q8_0: return QK8_0;
+        case Format::IQ4_XS:
+        case Format::Q4_K:
+        case Format::Q6_K: return QK_K;
+        case Format::NVFP4_SW: return QK_NVFP4;
+        default: return 0;
+    }
+}
+
+// The reference fixtures use dyadic scales and bounded integer codes, so weight
+// construction is exact in FP32. Count one product plus lane accumulation and
+// five shuffle-add rounds for the longest path through the warp kernels.
+inline int quantized_fp32_roundings(Format format, int cols, bool warp) {
+    if (!warp) return cols + 1;
+    const int width = quantized_block_elements(format);
+    const int blocks_per_lane = (cols / width + 31) / 32;
+    return blocks_per_lane * width + 6;
+}
+
 inline QuantizedTestWeights generate_quantized_weights(Format fmt, int rows, int cols, uint32_t seed = 42) {
     QuantizedTestWeights result;
     result.format = fmt;
@@ -37,15 +58,7 @@ inline QuantizedTestWeights generate_quantized_weights(Format fmt, int rows, int
     result.cols = cols;
 
     // Each matrix row starts at a quantization block boundary.
-    int block_elems = 0;
-    switch (fmt) {
-        case Format::Q8_0:     block_elems = QK8_0; break;
-        case Format::IQ4_XS:   block_elems = QK_K; break;
-        case Format::Q4_K:     block_elems = QK_K; break;
-        case Format::Q6_K:     block_elems = QK_K; break;
-        case Format::NVFP4_SW: block_elems = QK_NVFP4; break;
-        default: break;
-    }
+    const int block_elems = quantized_block_elements(fmt);
     if (block_elems == 0 || rows <= 0 || cols <= 0 || cols % block_elems != 0) {
         throw std::invalid_argument("invalid quantized fixture format or dimensions");
     }
@@ -178,14 +191,18 @@ inline std::vector<half> generate_fixture_input(int cols, uint32_t seed = 12345)
 }
 
 // Double-precision CPU reference GEMV.
-inline std::vector<double> cpu_reference_gemv(const std::vector<float>& W, const std::vector<half>& x, int rows, int cols) {
+inline std::vector<double> cpu_reference_gemv(const std::vector<float>& W, const std::vector<half>& x, int rows, int cols,
+                                             std::vector<double>* abs_products = nullptr) {
+    if (abs_products) abs_products->assign(rows, 0.0);
     std::vector<float> activations(cols);
     for (int c = 0; c < cols; ++c) activations[c] = INFERION_FP16_TO_FP32(x[c]);
     std::vector<double> y(rows, 0.0);
     for (int r = 0; r < rows; ++r) {
         double sum = 0.0;
         for (int c = 0; c < cols; ++c) {
-            sum += static_cast<double>(W[static_cast<std::size_t>(r) * cols + c]) * static_cast<double>(activations[c]);
+            const double term = static_cast<double>(W[static_cast<std::size_t>(r) * cols + c]) * activations[c];
+            sum += term;
+            if (abs_products) (*abs_products)[r] += std::abs(term);
         }
         y[r] = sum;
     }

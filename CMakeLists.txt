@@ -65,7 +65,9 @@ add_cpu_test(test_q8_0 tests/quantization/test_q8_0.cpp)
 add_cpu_test(test_fixture_generators tests/quantization/test_fixture_generators.cpp)
 add_cpu_test(test_ggml_reference tests/quantization/test_ggml_reference.cpp)
 add_cpu_test(test_numerical_correctness tests/unit/test_numerical_correctness.cpp)
+add_cpu_test(test_half_dot_product tests/quantization/test_half_dot_product.cpp)
 add_test(NAME kernel_lab_diagnostic_cpu COMMAND kernel_lab_diagnostic --cpu-only)
+add_test(NAME quantized_rounding_audit COMMAND kernel_lab_quantized --cpu-rounding-audit --profile quick)
 
 add_test(NAME quantized_fixture_bytes
     COMMAND ${CMAKE_COMMAND}
