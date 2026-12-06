@@ -1,55 +1,60 @@
 // Inferion Kernel Lab — Q4_K quantized GEMV kernel for SM86
 // Format: 256 weights per superblock with hierarchical scaling (K-quants)
-// Simplified reference implementation for benchmarking purposes
+// Block layout: [d: half][dmin: half][scales: uint8 x 12][qs: uint8 x 128] = 144 bytes
+// Source: GGML Q4_K specification (MIT license)
+// Reference: ggml-org/llama.cpp ggml/src/ggml-quants.c dequantize_row_q4_K
 #pragma once
+
+#include "ggml_quant_types.h"
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 #include <cstdint>
 
 namespace inferion::kernels {
 
-// Q4_K uses a more complex layout with sub-block scales
-// For benchmarking, we implement a representative structure
-struct Q4KBlock {
-    half d;               // 2 bytes - global scale
-    half dmin;            // 2 bytes - minimum offset  
-    uint8_t scales[16];   // 16 bytes - sub-block scales (quantized)
-    uint8_t qs[128];      // 128 bytes - 256 4-bit quantized values
-};
-
-static_assert(sizeof(Q4KBlock) == 148, "Q4_K block must be exactly 148 bytes");
-
 // CPU reference dequantization for Q4_K
-inline void dequantize_q4k_cpu(
-    const Q4KBlock* blocks, 
-    float* output, 
-    int num_blocks) {
-    
+// Implements the exact algorithm from GGML's dequantize_row_q4_K function
+inline void dequantize_q4k_cpu(const block_q4_K* blocks, float* output, int num_blocks) {
     for (int b = 0; b < num_blocks; ++b) {
-        const Q4KBlock& block = blocks[b];
-        float d = __half2float(block.d);
-        float dmin = __half2float(block.dmin);
+        const block_q4_K& block = blocks[b];
         
-        // Dequantize using hierarchical scaling
-        for (int i = 0; i < 256; ++i) {
-            int subblock = i / 16;  // 16 sub-blocks of 16 weights each
-            float sub_scale = static_cast<float>(block.scales[subblock]) / 128.0f;
+        const float d = fp16_to_fp32(block.d);
+        const float min = fp16_to_fp32(block.dmin);
+        
+        const uint8_t* q = block.qs;
+        int is = 0;  // scales index
+        
+        // Process in groups of 64 weights (j = 0, 64, 128, 192)
+        for (int j = 0; j < QK_K; j += 64) {
+            uint8_t sc, m;
             
-            int byte_idx = i / 2;
-            int nibble = (i % 2) == 0 ? (block.qs[byte_idx] & 0x0F) : 
-                                        ((block.qs[byte_idx] >> 4) & 0x0F);
+            get_scale_min_k4(is + 0, block.scales, &sc, &m);
+            const float d1 = d * sc;
+            const float m1 = min * m;
             
-            // Combine scales and decode 4-bit value
-            float combined_scale = d * sub_scale;
-            float value = dmin + (static_cast<float>(nibble) - 8.0f) * combined_scale / 15.0f;
-            output[b * 256 + i] = value;
+            get_scale_min_k4(is + 1, block.scales, &sc, &m);
+            const float d2 = d * sc;
+            const float m2 = min * m;
+            
+            // First 32 weights: low nibbles with scale d1 and offset m1
+            for (int l = 0; l < 32; ++l) {
+                output[b * QK_K + j + l] = d1 * (q[l] & 0xF) - m1;
+            }
+            
+            // Next 32 weights: high nibbles with scale d2 and offset m2
+            for (int l = 0; l < 32; ++l) {
+                output[b * QK_K + j + l + 32] = d2 * (q[l] >> 4) - m2;
+            }
+            
+            q += 32;   // Advance to next 32 bytes of quantized data
+            is += 2;   // Advance by 2 in scales array
         }
     }
 }
 
 // CUDA kernel: unfused dequantization followed by GEMV
 __global__ void gemv_q4k_unfused(
-    const Q4KBlock* __restrict__ W_blocks,
+    const block_q4_K* __restrict__ W,
     const half* __restrict__ x,
     half* __restrict__ y,
     int rows, int cols) {
@@ -58,28 +63,47 @@ __global__ void gemv_q4k_unfused(
     if (row >= rows) return;
     
     float sum = 0.0f;
-    const Q4KBlock* w_row = W_blocks + (size_t)row * ((cols + 255) / 256);
-    int num_blocks = (cols + 255) / 256;
+    const int nb = (cols + QK_K - 1) / QK_K;
+    const block_q4_K* wr = W + (size_t)row * nb;
     
-    for (int b = 0; b < num_blocks; ++b) {
-        float d = __half2float(w_row[b].d);
-        float dmin = __half2float(w_row[b].dmin);
+    for (int b = 0; b < nb; ++b) {
+        const float d = fp16_to_fp32(wr[b].d);
+        const float min_val = fp16_to_fp32(wr[b].dmin);
         
-        int base_col = b * 256;
-        int limit = min(256, cols - base_col);
+        int bc = b * QK_K;
+        const uint8_t* q = wr[b].qs;
+        int is = 0;
         
-        for (int i = 0; i < limit; ++i) {
-            int subblock = i / 16;
-            float sub_scale = static_cast<float>(w_row[b].scales[subblock]) / 128.0f;
+        // Process in groups of 64 weights
+        for (int j = 0; j < QK_K; j += 64) {
+            uint8_t sc, m;
             
-            int byte_idx = i / 2;
-            int nibble = (i % 2) == 0 ? (w_row[b].qs[byte_idx] & 0x0F) : 
-                                        ((w_row[b].qs[byte_idx] >> 4) & 0x0F);
+            get_scale_min_k4(is + 0, wr[b].scales, &sc, &m);
+            const float d1 = d * sc;
+            const float m1 = min_val * m;
             
-            float combined_scale = d * sub_scale;
-            float w_val = dmin + (static_cast<float>(nibble) - 8.0f) * combined_scale / 15.0f;
-            float x_val = __half2float(x[base_col + i]);
-            sum += w_val * x_val;
+            get_scale_min_k4(is + 1, wr[b].scales, &sc, &m);
+            const float d2 = d * sc;
+            const float m2 = min_val * m;
+            
+            // First 32 weights: low nibbles
+            for (int l = 0; l < 32; ++l) {
+                int c = bc + j + l;
+                if (c < cols) {
+                    sum += (d1 * (q[l] & 0xF) - m1) * __half2float(x[c]);
+                }
+            }
+            
+            // Next 32 weights: high nibbles
+            for (int l = 0; l < 32; ++l) {
+                int c = bc + j + l + 32;
+                if (c < cols) {
+                    sum += (d2 * (q[l] >> 4) - m2) * __half2float(x[c]);
+                }
+            }
+            
+            q += 32;
+            is += 2;
         }
     }
     
@@ -87,72 +111,86 @@ __global__ void gemv_q4k_unfused(
 }
 
 // Warp-reduction variant
-template <int THREADS_PER_ROW>
+template <int TPR>
 __global__ void gemv_q4k_warp(
-    const Q4KBlock* __restrict__ W_blocks,
+    const block_q4_K* __restrict__ W,
     const half* __restrict__ x,
     half* __restrict__ y,
     int rows, int cols) {
     
-    int warp_id = (blockIdx.x * blockDim.x + threadIdx.x) / 32;
+    int wid = (blockIdx.x * blockDim.x + threadIdx.x) / 32;
     int lane = threadIdx.x % 32;
     
-    if (warp_id >= rows) return;
+    if (wid >= rows) return;
     
-    const Q4KBlock* w_row = W_blocks + (size_t)warp_id * ((cols + 255) / 256);
-    int num_blocks = (cols + 255) / 256;
-    float partial_sum = 0.0f;
+    const int nb = (cols + QK_K - 1) / QK_K;
+    const block_q4_K* wr = W + (size_t)wid * nb;
     
-    for (int b = lane; b < num_blocks; b += 32) {
-        float d = __half2float(w_row[b].d);
-        float dmin = __half2float(w_row[b].dmin);
+    float ps = 0.0f;
+    
+    // Each lane processes different blocks
+    for (int b = lane; b < nb; b += 32) {
+        const float d = fp16_to_fp32(wr[b].d);
+        const float min_val = fp16_to_fp32(wr[b].dmin);
         
-        int base_col = b * 256;
-        int limit = min(256, cols - base_col);
+        int bc = b * QK_K;
+        const uint8_t* q = wr[b].qs;
+        int is = 0;
         
-        for (int i = 0; i < limit; ++i) {
-            int subblock = i / 16;
-            float sub_scale = static_cast<float>(w_row[b].scales[subblock]) / 128.0f;
+        for (int j = 0; j < QK_K; j += 64) {
+            uint8_t sc, m;
             
-            int byte_idx = i / 2;
-            int nibble = (i % 2) == 0 ? (w_row[b].qs[byte_idx] & 0x0F) : 
-                                        ((w_row[b].qs[byte_idx] >> 4) & 0x0F);
+            get_scale_min_k4(is + 0, wr[b].scales, &sc, &m);
+            const float d1 = d * sc;
+            const float m1 = min_val * m;
             
-            float combined_scale = d * sub_scale;
-            float w_val = dmin + (static_cast<float>(nibble) - 8.0f) * combined_scale / 15.0f;
-            float x_val = __half2float(x[base_col + i]);
-            partial_sum += w_val * x_val;
+            get_scale_min_k4(is + 1, wr[b].scales, &sc, &m);
+            const float d2 = d * sc;
+            const float m2 = min_val * m;
+            
+            for (int l = 0; l < 32; ++l) {
+                int c = bc + j + l;
+                if (c < cols) {
+                    ps += (d1 * (q[l] & 0xF) - m1) * __half2float(x[c]);
+                }
+            }
+            
+            for (int l = 0; l < 32; ++l) {
+                int c = bc + j + l + 32;
+                if (c < cols) {
+                    ps += (d2 * (q[l] >> 4) - m2) * __half2float(x[c]);
+                }
+            }
+            
+            q += 32;
+            is += 2;
         }
     }
     
     // Warp reduction
-    for (int offset = 16; offset > 0; offset >>= 1) {
-        partial_sum += __shfl_down_sync(0xffffffff, partial_sum, offset);
+    for (int off = 16; off > 0; off >>= 1) {
+        ps += __shfl_down_sync(0xffffffff, ps, off);
     }
     
     if (lane == 0) {
-        y[warp_id] = __float2half(partial_sum);
+        y[wid] = __float2half(ps);
     }
 }
 
 // Launcher functions
 inline void launch_gemv_q4k_unfused(
-    const Q4KBlock* d_W, const half* d_x, half* d_y, 
-    int rows, int cols, cudaStream_t stream = 0) {
+    const block_q4_K* dW, const half* dx, half* dy, 
+    int rows, int cols, cudaStream_t s = 0) {
     
-    int threads = 256;
-    int blocks = (rows + threads - 1) / threads;
-    gemv_q4k_unfused<<<blocks, threads, 0, stream>>>(d_W, d_x, d_y, rows, cols);
+    gemv_q4k_unfused<<<(rows + 255) / 256, 256, 0, s>>>(dW, dx, dy, rows, cols);
 }
 
 inline void launch_gemv_q4k_warp(
-    const Q4KBlock* d_W, const half* d_x, half* d_y, 
-    int rows, int cols, cudaStream_t stream = 0) {
+    const block_q4_K* dW, const half* dx, half* dy, 
+    int rows, int cols, cudaStream_t s = 0) {
     
-    int warps_per_block = 8;
-    int threads = warps_per_block * 32;
-    int blocks = (rows + warps_per_block - 1) / warps_per_block;
-    gemv_q4k_warp<32><<<blocks, threads, 0, stream>>>(d_W, d_x, d_y, rows, cols);
+    // 8 warps per block (256 threads total)
+    gemv_q4k_warp<32><<<(rows + 7) / 8, 256, 0, s>>>(dW, dx, dy, rows, cols);
 }
 
 }  // namespace inferion::kernels

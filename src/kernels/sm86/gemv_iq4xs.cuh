@@ -1,147 +1,89 @@
 // Inferion Kernel Lab — IQ4_XS quantized GEMV kernel for SM86
-// Format: 256 weights per superblock, using 4-bit codes with scale/min values
-// This is a simplified reference implementation matching GGUF IQ4_XS layout
+// Format: 256 weights per superblock using non-linear 4-bit quantization
+// Block layout: [d: half][scales_h: uint16_t][scales_l: uint8 x 4][qs: uint8 x 128] = 136 bytes
+// Source: GGML IQ4_XS specification (MIT license)
+// Reference: ggml-org/llama.cpp ggml/src/ggml-common.h line 454-460, ggml-quants.c line 2743-2764
 #pragma once
+
+#include "ggml_quant_types.h"
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 #include <cstdint>
 
 namespace inferion::kernels {
 
-// IQ4_XS uses complex packing; for benchmarking we use a simplified block structure
-// that captures the essential 4-bit quantization behavior
-struct IQ4XSBlock {
-    half scale;           // 2 bytes - global scale for superblock
-    half min_val;         // 2 bytes - minimum value offset
-    uint8_t codes[128];   // 128 bytes - 256 4-bit codes packed (2 per byte)
-};
-
-static_assert(sizeof(IQ4XSBlock) == 132, "IQ4_XS block must be exactly 132 bytes");
-
 // CPU reference dequantization for IQ4_XS
-inline void dequantize_iq4xs_cpu(
-    const IQ4XSBlock* blocks, 
-    float* output, 
-    int num_blocks) {
-    
+inline void dequantize_iq4xs_cpu(const block_iq4_xs* blocks, float* output, int num_blocks) {
     for (int b = 0; b < num_blocks; ++b) {
-        const IQ4XSBlock& block = blocks[b];
-        float scale = __half2float(block.scale);
-        float min_val = __half2float(block.min_val);
-        
-        // Unpack 256 4-bit codes from 128 bytes
-        for (int i = 0; i < 256; ++i) {
-            int byte_idx = i / 2;
-            int nibble = (i % 2) == 0 ? (block.codes[byte_idx] & 0x0F) : 
-                                        ((block.codes[byte_idx] >> 4) & 0x0F);
-            
-            // Map 4-bit code to value range [min_val, min_val + scale * 15]
-            float normalized = static_cast<float>(nibble) / 15.0f;
-            output[b * 256 + i] = min_val + normalized * (scale - min_val);
+        const float d = fp16_to_fp32(blocks[b].d);
+        const uint8_t* qs = blocks[b].qs;
+        for (int ib = 0; ib < QK_K / 32; ++ib) {
+            const int ls = ((blocks[b].scales_l[ib / 2] >> 4 * (ib % 2)) & 0xf) |
+                           (((blocks[b].scales_h >> 2 * ib) & 3) << 4);
+            const float dl = d * (ls - 32);
+            for (int j = 0; j < 16; ++j) {
+                output[b * QK_K + ib * 32 + j] = dl * kvalues_iq4nl[qs[j] & 0xf];
+                output[b * QK_K + ib * 32 + j + 16] = dl * kvalues_iq4nl[qs[j] >> 4];
+            }
         }
     }
 }
 
-// CUDA kernel: unfused dequantization followed by GEMV
-__global__ void gemv_iq4xs_unfused(
-    const IQ4XSBlock* __restrict__ W_blocks,
-    const half* __restrict__ x,
-    half* __restrict__ y,
-    int rows, int cols) {
-    
+__global__ void gemv_iq4xs_unfused(const block_iq4_xs* __restrict__ W, const half* __restrict__ x, half* __restrict__ y, int rows, int cols) {
     int row = blockIdx.x * blockDim.x + threadIdx.x;
     if (row >= rows) return;
-    
     float sum = 0.0f;
-    const IQ4XSBlock* w_row = W_blocks + (size_t)row * ((cols + 255) / 256);
-    int num_blocks = (cols + 255) / 256;
-    
-    for (int b = 0; b < num_blocks; ++b) {
-        float scale = __half2float(w_row[b].scale);
-        float min_val = __half2float(w_row[b].min_val);
-        
-        int base_col = b * 256;
-        int limit = min(256, cols - base_col);
-        
-        for (int i = 0; i < limit; ++i) {
-            int byte_idx = i / 2;
-            int nibble = (i % 2) == 0 ? (w_row[b].codes[byte_idx] & 0x0F) : 
-                                        ((w_row[b].codes[byte_idx] >> 4) & 0x0F);
-            
-            float normalized = static_cast<float>(nibble) / 15.0f;
-            float w_val = min_val + normalized * (scale - min_val);
-            float x_val = __half2float(x[base_col + i]);
-            sum += w_val * x_val;
+    int nb = (cols + QK_K - 1) / QK_K;
+    const block_iq4_xs* wr = W + (size_t)row * nb;
+    for (int b = 0; b < nb; ++b) {
+        float d = fp16_to_fp32(wr[b].d);
+        int bc = b * QK_K;
+        const uint8_t* qs = wr[b].qs;
+        for (int ib = 0; ib < 8 && ib * 32 < min(QK_K, cols - bc); ++ib) {
+            int ls = ((wr[b].scales_l[ib/2] >> 4*(ib%2)) & 0xf) | (((wr[b].scales_h >> 2*ib) & 3) << 4);
+            float dl = d * (ls - 32);
+            for (int j = 0; j < 16; ++j) {
+                int c0 = bc + ib*32 + j, c1 = c0 + 16;
+                if (c0 < cols) sum += dl * kvalues_iq4nl[qs[j] & 0xf] * __half2float(x[c0]);
+                if (c1 < cols) sum += dl * kvalues_iq4nl[qs[j] >> 4] * __half2float(x[c1]);
+            }
         }
     }
-    
     y[row] = __float2half(sum);
 }
 
-// Warp-reduction variant
-template <int THREADS_PER_ROW>
-__global__ void gemv_iq4xs_warp(
-    const IQ4XSBlock* __restrict__ W_blocks,
-    const half* __restrict__ x,
-    half* __restrict__ y,
-    int rows, int cols) {
-    
-    int warp_id = (blockIdx.x * blockDim.x + threadIdx.x) / 32;
+template <int TPR>
+__global__ void gemv_iq4xs_warp(const block_iq4_xs* __restrict__ W, const half* __restrict__ x, half* __restrict__ y, int rows, int cols) {
+    int wid = (blockIdx.x * blockDim.x + threadIdx.x) / 32;
     int lane = threadIdx.x % 32;
-    
-    if (warp_id >= rows) return;
-    
-    const IQ4XSBlock* w_row = W_blocks + (size_t)warp_id * ((cols + 255) / 256);
-    int num_blocks = (cols + 255) / 256;
-    float partial_sum = 0.0f;
-    
-    for (int b = lane; b < num_blocks; b += 32) {
-        float scale = __half2float(w_row[b].scale);
-        float min_val = __half2float(w_row[b].min_val);
-        
-        int base_col = b * 256;
-        int limit = min(256, cols - base_col);
-        
-        for (int i = 0; i < limit; ++i) {
-            int byte_idx = i / 2;
-            int nibble = (i % 2) == 0 ? (w_row[b].codes[byte_idx] & 0x0F) : 
-                                        ((w_row[b].codes[byte_idx] >> 4) & 0x0F);
-            
-            float normalized = static_cast<float>(nibble) / 15.0f;
-            float w_val = min_val + normalized * (scale - min_val);
-            float x_val = __half2float(x[base_col + i]);
-            partial_sum += w_val * x_val;
+    if (wid >= rows) return;
+    int nb = (cols + QK_K - 1) / QK_K;
+    const block_iq4_xs* wr = W + (size_t)wid * nb;
+    float ps = 0.0f;
+    for (int b = lane; b < nb; b += 32) {
+        float d = fp16_to_fp32(wr[b].d);
+        int bc = b * QK_K;
+        const uint8_t* qs = wr[b].qs;
+        for (int ib = 0; ib < 8 && ib*32 < min(QK_K, cols - bc); ++ib) {
+            int ls = ((wr[b].scales_l[ib/2] >> 4*(ib%2)) & 0xf) | (((wr[b].scales_h >> 2*ib) & 3) << 4);
+            float dl = d * (ls - 32);
+            for (int j = 0; j < 16; ++j) {
+                int c0 = bc + ib*32 + j, c1 = c0 + 16;
+                if (c0 < cols) ps += dl * kvalues_iq4nl[qs[j] & 0xf] * __half2float(x[c0]);
+                if (c1 < cols) ps += dl * kvalues_iq4nl[qs[j] >> 4] * __half2float(x[c1]);
+            }
         }
     }
-    
-    // Warp reduction
-    for (int offset = 16; offset > 0; offset >>= 1) {
-        partial_sum += __shfl_down_sync(0xffffffff, partial_sum, offset);
-    }
-    
-    if (lane == 0) {
-        y[warp_id] = __float2half(partial_sum);
-    }
+    for (int off = 16; off > 0; off >>= 1) ps += __shfl_down_sync(0xffffffff, ps, off);
+    if (lane == 0) y[wid] = __float2half(ps);
 }
 
-// Launcher functions
-inline void launch_gemv_iq4xs_unfused(
-    const IQ4XSBlock* d_W, const half* d_x, half* d_y, 
-    int rows, int cols, cudaStream_t stream = 0) {
-    
-    int threads = 256;
-    int blocks = (rows + threads - 1) / threads;
-    gemv_iq4xs_unfused<<<blocks, threads, 0, stream>>>(d_W, d_x, d_y, rows, cols);
+inline void launch_gemv_iq4xs_unfused(const block_iq4_xs* dW, const half* dx, half* dy, int rows, int cols, cudaStream_t s=0) {
+    gemv_iq4xs_unfused<<<(rows+255)/256, 256, 0, s>>>(dW, dx, dy, rows, cols);
 }
 
-inline void launch_gemv_iq4xs_warp(
-    const IQ4XSBlock* d_W, const half* d_x, half* d_y, 
-    int rows, int cols, cudaStream_t stream = 0) {
-    
-    int warps_per_block = 8;
-    int threads = warps_per_block * 32;
-    int blocks = (rows + warps_per_block - 1) / warps_per_block;
-    gemv_iq4xs_warp<32><<<blocks, threads, 0, stream>>>(d_W, d_x, d_y, rows, cols);
+inline void launch_gemv_iq4xs_warp(const block_iq4_xs* dW, const half* dx, half* dy, int rows, int cols, cudaStream_t s=0) {
+    gemv_iq4xs_warp<32><<<(rows+7)/8, 256, 0, s>>>(dW, dx, dy, rows, cols);
 }
 
 }  // namespace inferion::kernels

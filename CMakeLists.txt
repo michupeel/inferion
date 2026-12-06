@@ -28,3 +28,14 @@ set_target_properties(kernel_lab_fp16 PROPERTIES
     POSITION_INDEPENDENT_CODE ON
 )
 target_include_directories(kernel_lab_fp16 PRIVATE ${CMAKE_SOURCE_DIR}/src)
+
+# Quantization format tests (CPU-only, no CUDA required for execution)
+add_executable(test_quant_formats tests/quantization/test_quant_formats.cpp)
+set_target_properties(test_quant_formats PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+)
+target_include_directories(test_quant_formats PRIVATE 
+    ${CMAKE_SOURCE_DIR}/include 
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}
+)
