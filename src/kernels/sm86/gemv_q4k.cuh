@@ -18,8 +18,8 @@ inline void dequantize_q4k_cpu(const block_q4_K* blocks, float* output, int num_
     for (int b = 0; b < num_blocks; ++b) {
         const block_q4_K& block = blocks[b];
         
-        const float d = fp16_to_fp32(block.d);
-        const float min = fp16_to_fp32(block.dmin);
+        const float d = INFERION_FP16_TO_FP32(block.d);
+        const float min = INFERION_FP16_TO_FP32(block.dmin);
         
         const uint8_t* q = block.qs;
         int is = 0;  // scales index
@@ -67,8 +67,8 @@ __global__ void gemv_q4k_unfused(
     const block_q4_K* wr = W + (size_t)row * nb;
     
     for (int b = 0; b < nb; ++b) {
-        const float d = fp16_to_fp32(wr[b].d);
-        const float min_val = fp16_to_fp32(wr[b].dmin);
+        const float d = INFERION_FP16_TO_FP32(wr[b].d);
+        const float min_val = INFERION_FP16_TO_FP32(wr[b].dmin);
         
         int bc = b * QK_K;
         const uint8_t* q = wr[b].qs;
@@ -130,8 +130,8 @@ __global__ void gemv_q4k_warp(
     
     // Each lane processes different blocks
     for (int b = lane; b < nb; b += 32) {
-        const float d = fp16_to_fp32(wr[b].d);
-        const float min_val = fp16_to_fp32(wr[b].dmin);
+        const float d = INFERION_FP16_TO_FP32(wr[b].d);
+        const float min_val = INFERION_FP16_TO_FP32(wr[b].dmin);
         
         int bc = b * QK_K;
         const uint8_t* q = wr[b].qs;

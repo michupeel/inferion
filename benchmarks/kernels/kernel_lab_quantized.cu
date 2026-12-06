@@ -1,4 +1,4 @@
-﻿// Inferion Kernel Lab — Quantized GEMV benchmark for SM86
+// Inferion Kernel Lab � Quantized GEMV benchmark for SM86
 // Tests Q8_0, IQ4_XS, Q4_K, Q6_K, NVFP4 formats against FP16 baseline
 #include "inferion/kernels/bench_harness.h"
 #include "inferion/kernels/model_workloads.h"
@@ -9,8 +9,26 @@
 #include <vector>
 #include <random>
 #include <chrono>
+#include <sstream>
+#include <iomanip>
+#include <ctime>
 
 using namespace inferion::kernels;
+
+static std::string utc_ts() {
+    auto now = std::chrono::system_clock::now();
+    auto t = std::chrono::system_clock::to_time_t(now);
+    std::tm tm_utc; 
+#if defined(_WIN32)
+    gmtime_s(&tm_utc, &t);
+#else
+    gmtime_r(&t, &tm_utc);
+#endif
+    std::ostringstream oss; 
+    oss << std::put_time(&tm_utc, "%Y-%m-%dT%H:%M:%SZ");
+    return oss.str();
+}
+
 
 std::string get_git_commit() { return "unknown"; }
 
@@ -24,7 +42,7 @@ BenchRecord benchmark_workload(const Workload& workload, Format format,
     record.cols = workload.cols;
     record.tokens = workload.tokens;
     record.kernel_variant = kernel_variant;
-    record.timestamp = utc_timestamp();
+    record.timestamp = utc_ts();
     
     cudaDeviceProp prop;
     cudaGetDeviceProperties(&prop, 0);
@@ -56,3 +74,4 @@ int main(int argc, char** argv) {
     printf("\nComplete. %zu workloads tested.\n", workloads.size());
     return 0;
 }
+

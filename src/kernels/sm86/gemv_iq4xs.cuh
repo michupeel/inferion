@@ -15,7 +15,7 @@ namespace inferion::kernels {
 // CPU reference dequantization for IQ4_XS
 inline void dequantize_iq4xs_cpu(const block_iq4_xs* blocks, float* output, int num_blocks) {
     for (int b = 0; b < num_blocks; ++b) {
-        const float d = fp16_to_fp32(blocks[b].d);
+        const float d = INFERION_FP16_TO_FP32(blocks[b].d);
         const uint8_t* qs = blocks[b].qs;
         for (int ib = 0; ib < QK_K / 32; ++ib) {
             const int ls = ((blocks[b].scales_l[ib / 2] >> 4 * (ib % 2)) & 0xf) |
@@ -36,7 +36,7 @@ __global__ void gemv_iq4xs_unfused(const block_iq4_xs* __restrict__ W, const hal
     int nb = (cols + QK_K - 1) / QK_K;
     const block_iq4_xs* wr = W + (size_t)row * nb;
     for (int b = 0; b < nb; ++b) {
-        float d = fp16_to_fp32(wr[b].d);
+        float d = INFERION_FP16_TO_FP32(wr[b].d);
         int bc = b * QK_K;
         const uint8_t* qs = wr[b].qs;
         for (int ib = 0; ib < 8 && ib * 32 < min(QK_K, cols - bc); ++ib) {
@@ -61,7 +61,7 @@ __global__ void gemv_iq4xs_warp(const block_iq4_xs* __restrict__ W, const half* 
     const block_iq4_xs* wr = W + (size_t)wid * nb;
     float ps = 0.0f;
     for (int b = lane; b < nb; b += 32) {
-        float d = fp16_to_fp32(wr[b].d);
+        float d = INFERION_FP16_TO_FP32(wr[b].d);
         int bc = b * QK_K;
         const uint8_t* qs = wr[b].qs;
         for (int ib = 0; ib < 8 && ib*32 < min(QK_K, cols - bc); ++ib) {

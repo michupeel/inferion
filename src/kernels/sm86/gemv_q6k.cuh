@@ -18,7 +18,7 @@ inline void dequantize_q6k_cpu(const block_q6_K* blocks, float* output, int num_
     for (int b = 0; b < num_blocks; ++b) {
         const block_q6_K& block = blocks[b];
         
-        const float d = fp16_to_fp32(block.d);
+        const float d = INFERION_FP16_TO_FP32(block.d);
         const int8_t* sc = block.scales;
         
         const uint8_t* ql = block.ql;
@@ -72,7 +72,7 @@ __global__ void gemv_q6k_unfused(
     const block_q6_K* wr = W + (size_t)row * nb;
     
     for (int b = 0; b < nb; ++b) {
-        const float d = fp16_to_fp32(wr[b].d);
+        const float d = INFERION_FP16_TO_FP32(wr[b].d);
         int bc = b * QK_K;
         
         const int8_t* sc = wr[b].scales;
@@ -144,7 +144,7 @@ __global__ void gemv_q6k_warp(
     
     // Each lane processes different blocks
     for (int b = lane; b < nb; b += 32) {
-        const float d = fp16_to_fp32(wr[b].d);
+        const float d = INFERION_FP16_TO_FP32(wr[b].d);
         int bc = b * QK_K;
         
         const int8_t* sc = wr[b].scales;

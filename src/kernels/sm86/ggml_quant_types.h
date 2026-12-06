@@ -29,11 +29,15 @@ constexpr int QK4_NL = 32;
 // ============================================================================
 // GGML-compatible block structures (serialized format)
 // These MUST match the exact byte layout of upstream GGML.
+// Note: Using #pragma pack(1) to ensure no padding, matching GGML's serialized format.
+// The upstream uses natural alignment but serializes without padding in GGUF files.
 // ============================================================================
+
+#pragma pack(push, 1)
 
 // Q8_0: 34 bytes per 32 weights
 // Layout: [d: half][qs: int8 x 32]
-struct alignas(1) block_q8_0 {
+struct block_q8_0 {
     half d;           // 2 bytes - delta (scale)
     int8_t qs[QK8_0]; // 32 bytes - signed 8-bit quantized values
 };
@@ -41,7 +45,7 @@ static_assert(sizeof(block_q8_0) == 34, "block_q8_0 must be exactly 34 bytes");
 
 // Q4_K: 144 bytes per 256 weights
 // Layout: [d: half][dmin: half][scales: uint8 x 12][qs: uint8 x 128]
-struct alignas(1) block_q4_K {
+struct block_q4_K {
     half d;                    // 2 bytes - super-block scale
     half dmin;                 // 2 bytes - super-block min offset
     uint8_t scales[K_SCALE_SIZE]; // 12 bytes - sub-block scales (6-bit packed)
@@ -51,7 +55,7 @@ static_assert(sizeof(block_q4_K) == 144, "block_q4_K must be exactly 144 bytes")
 
 // Q6_K: 210 bytes per 256 weights
 // Layout: [ql: uint8 x 128][qh: uint8 x 64][scales: int8 x 16][d: half]
-struct alignas(1) block_q6_K {
+struct block_q6_K {
     uint8_t ql[QK_K / 2];      // 128 bytes - lower 4 bits of each weight
     uint8_t qh[QK_K / 4];      // 64 bytes - upper 2 bits (packed)
     int8_t scales[QK_K / 16];  // 16 bytes - sub-block scales (int8, multiplied by d)
@@ -61,7 +65,7 @@ static_assert(sizeof(block_q6_K) == 210, "block_q6_K must be exactly 210 bytes")
 
 // IQ4_XS: 136 bytes per 256 weights
 // Layout: [d: half][scales_h: uint16_t][scales_l: uint8 x 4][qs: uint8 x 128]
-struct alignas(1) block_iq4_xs {
+struct block_iq4_xs {
     half d;                       // 2 bytes - super-block scale
     uint16_t scales_h;            // 2 bytes - high bits of sub-block scales (packed)
     uint8_t scales_l[QK_K / 64]; // 4 bytes - low bits of sub-block scales
@@ -71,11 +75,13 @@ static_assert(sizeof(block_iq4_xs) == 136, "block_iq4_xs must be exactly 136 byt
 
 // NVFP4: 36 bytes per 64 weights
 // Layout: [d: uint8 x 4 (UE4M3 scales)][qs: uint8 x 32 (packed E2M1)]
-struct alignas(1) block_nvfp4 {
+struct block_nvfp4 {
     uint8_t d[QK_NVFP4 / QK_NVFP4_SUB]; // 4 bytes - UE4M3 per-sub-block scales
     uint8_t qs[QK_NVFP4 / 2];           // 32 bytes - packed 4-bit E2M1 values
 };
 static_assert(sizeof(block_nvfp4) == 36, "block_nvfp4 must be exactly 36 bytes");
+
+#pragma pack(pop)
 
 // ============================================================================
 // Lookup tables from GGML (ggml-common.h IMPL section)
@@ -133,8 +139,37 @@ inline void get_scale_min_k4(int j, const uint8_t* q, uint8_t* d, uint8_t* m) {
 }
 
 // FP16 to FP32 conversion helper
-inline float fp16_to_fp32(half h) {
-    return __half2float(h);
+// Use __half2float directly in device code, or provide host fallback
+#ifdef __CUDACC__
+#define INFERION_FP16_TO_FP32 __half2float
+#else
+inline float INFERION_FP16_TO_FP32(half h) {
+    // Host-side FP16 to FP32 conversion (simplified for testing)
+    uint16_t bits = *reinterpret_cast<uint16_t*>(&h);
+    uint32_t sign = (bits >> 15) & 1;
+    int exp = (bits >> 10) & 0x1F;
+    uint32_t mant = bits & 0x3FF;
+    
+    uint32_t result;
+    if (exp == 0) {
+        if (mant == 0) {
+            result = sign << 31;
+        } else {
+            while (!(mant & 0x400)) { mant <<= 1; exp--; }
+            exp++;
+            mant &= ~0x400;
+            result = (sign << 31) | ((exp + 127 - 15) << 23) | (mant << 13);
+        }
+    } else if (exp == 0x1F) {
+        result = (sign << 31) | (0xFF << 23) | (mant << 13);
+    } else {
+        result = (sign << 31) | ((exp + 127 - 15) << 23) | (mant << 13);
+    }
+    
+    float f;
+    memcpy(&f, &result, sizeof(f));
+    return f;
 }
+#endif
 
 }  // namespace inferion::kernels

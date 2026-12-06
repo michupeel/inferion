@@ -23,7 +23,7 @@ inline void dequantize_q8_0_cpu(
     int num_blocks) {
 
     for (int b = 0; b < num_blocks; ++b) {
-        const float d = fp16_to_fp32(blocks[b].d);
+        const float d = INFERION_FP16_TO_FP32(blocks[b].d);
 
         for (int j = 0; j < QK8_0; ++j) {
             output[b * QK8_0 + j] = static_cast<float>(blocks[b].qs[j]) * d;
@@ -49,7 +49,7 @@ __global__ void gemv_q8_0_unfused(
     const block_q8_0* w_row = W_blocks + (size_t)row * num_blocks;
 
     for (int b = 0; b < num_blocks; ++b) {
-        float d = fp16_to_fp32(w_row[b].d);
+        float d = INFERION_FP16_TO_FP32(w_row[b].d);
         int base_col = b * QK8_0;
         int limit = min(QK8_0, cols - base_col);
 
@@ -85,7 +85,7 @@ __global__ void gemv_q8_0_warp(
 
     // Each lane processes a strided subset of blocks
     for (int b = lane; b < num_blocks; b += 32) {
-        float d = fp16_to_fp32(w_row[b].d);
+        float d = INFERION_FP16_TO_FP32(w_row[b].d);
         int base_col = b * QK8_0;
         int limit = min(QK8_0, cols - base_col);
 
