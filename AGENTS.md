@@ -129,3 +129,20 @@ Maintain `benchmarks/state.json` containing: current Git commit, completed tasks
 - Apply bounded experiment durations and watchdogs
 - Stop on instability or persistent CUDA errors
 - Persist results after every experiment
+
+### Engineering Persistence
+
+Compilation errors, linker errors, failing tests,
+and ordinary implementation defects are not blockers.
+
+The agent must diagnose, fix, rebuild, and retest
+until the requested implementation passes its
+completion criteria.
+
+Only missing external dependencies, required system
+changes, hardware safety restrictions, or unavailable
+external resources justify requesting maintainer
+intervention.
+
+Never declare a session complete while its primary
+deliverable fails to compile.

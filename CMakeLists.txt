@@ -78,4 +78,5 @@ add_test(NAME quantized_fixture_bytes
 )
 
 include(cmake/StrataQ4Lite.cmake)
+include(cmake/StrataQwen4Gguf.cmake)
 include(cmake/StrataMmvq.cmake)
