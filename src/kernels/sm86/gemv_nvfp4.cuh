@@ -23,8 +23,8 @@ inline void dequantize_nvfp4_cpu(const block_nvfp4* blocks, float* output, int n
             const uint8_t* qs_sub = blocks[b].qs + s * (QK_NVFP4_SUB / 2);
 
             for (int j = 0; j < QK_NVFP4_SUB / 2; ++j) {
-                const int8_t v0 = kvalues_fp4[qs_sub[j] & 0x0F];
-                const int8_t v1 = kvalues_fp4[qs_sub[j] >> 4];
+                const int8_t v0 = e2m1_doubled_value(qs_sub[j] & 0x0F);
+                const int8_t v1 = e2m1_doubled_value(qs_sub[j] >> 4);
                 output[b * QK_NVFP4 + s * QK_NVFP4_SUB + j] = v0 * d;
                 output[b * QK_NVFP4 + s * QK_NVFP4_SUB + j + QK_NVFP4_SUB / 2] = v1 * d;
             }
@@ -53,8 +53,8 @@ __global__ void gemv_nvfp4_unfused(const block_nvfp4* __restrict__ W, const half
             for (int j = 0; j < QK_NVFP4_SUB / 2; ++j) {
                 int c0 = bc + s * QK_NVFP4_SUB + j;
                 int c1 = c0 + QK_NVFP4_SUB / 2;
-                if (c0 < cols) sum += kvalues_fp4[qs_sub[j] & 0x0F] * d * __half2float(x[c0]);
-                if (c1 < cols) sum += kvalues_fp4[qs_sub[j] >> 4] * d * __half2float(x[c1]);
+                if (c0 < cols) sum += e2m1_doubled_value(qs_sub[j] & 0x0F) * d * __half2float(x[c0]);
+                if (c1 < cols) sum += e2m1_doubled_value(qs_sub[j] >> 4) * d * __half2float(x[c1]);
             }
         }
     }
@@ -79,8 +79,8 @@ __global__ void gemv_nvfp4_warp(const block_nvfp4* __restrict__ W, const half* _
             for (int j = 0; j < QK_NVFP4_SUB / 2; ++j) {
                 int c0 = bc + s * QK_NVFP4_SUB + j;
                 int c1 = c0 + QK_NVFP4_SUB / 2;
-                if (c0 < cols) ps += kvalues_fp4[qs_sub[j] & 0x0F] * d * __half2float(x[c0]);
-                if (c1 < cols) ps += kvalues_fp4[qs_sub[j] >> 4] * d * __half2float(x[c1]);
+                if (c0 < cols) ps += e2m1_doubled_value(qs_sub[j] & 0x0F) * d * __half2float(x[c0]);
+                if (c1 < cols) ps += e2m1_doubled_value(qs_sub[j] >> 4) * d * __half2float(x[c1]);
             }
         }
     }

@@ -53,6 +53,7 @@ inline void dequantize_q4k_cpu(const block_q4_K* blocks, float* output, int num_
 }
 
 // CUDA kernel: unfused dequantization followed by GEMV
+#ifndef INFERION_CPU_ONLY_KERNELS
 __global__ void gemv_q4k_unfused(
     const block_q4_K* __restrict__ W,
     const half* __restrict__ x,
@@ -192,5 +193,7 @@ inline void launch_gemv_q4k_warp(
     // 8 warps per block (256 threads total)
     gemv_q4k_warp<32><<<(rows + 7) / 8, 256, 0, s>>>(dW, dx, dy, rows, cols);
 }
+
+#endif  // INFERION_CPU_ONLY_KERNELS
 
 }  // namespace inferion::kernels

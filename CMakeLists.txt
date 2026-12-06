@@ -50,25 +50,27 @@ set_target_properties(kernel_lab_diagnostic PROPERTIES
 )
 target_include_directories(kernel_lab_diagnostic PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
-# Quantization format tests (CPU-only, no CUDA required for execution)
-add_executable(test_quant_standalone tests/quantization/test_quant_standalone.cpp)
-set_target_properties(test_quant_standalone PROPERTIES
-    POSITION_INDEPENDENT_CODE ON
-)
-target_include_directories(test_quant_standalone PRIVATE 
-    ${CMAKE_SOURCE_DIR}/include 
-    ${CMAKE_SOURCE_DIR}/src
-    ${CMAKE_SOURCE_DIR}
-)
+# CPU tests use CUDA's inline half conversions, with no CUDA runtime linkage.
+enable_testing()
+function(add_cpu_test target source)
+    add_executable(${target} ${source})
+    target_compile_definitions(${target} PRIVATE INFERION_CPU_ONLY_KERNELS=1)
+    target_include_directories(${target} PRIVATE ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})
+    add_test(NAME ${target} COMMAND ${target})
+endfunction()
 
-# IQ4_XS / NVFP4 fixture generator tests (CPU-only, no CUDA required for execution)
-add_executable(test_fixture_generators tests/quantization/test_fixture_generators.cpp)
-set_target_properties(test_fixture_generators PROPERTIES
-    POSITION_INDEPENDENT_CODE ON
-)
-target_compile_definitions(test_fixture_generators PRIVATE INFERION_CPU_ONLY_KERNELS=1)
-target_include_directories(test_fixture_generators PRIVATE 
-    ${CMAKE_SOURCE_DIR}/include 
-    ${CMAKE_SOURCE_DIR}/src
-    ${CMAKE_SOURCE_DIR}
+add_cpu_test(test_quant_standalone tests/quantization/test_quant_standalone.cpp)
+add_cpu_test(test_quant_formats tests/quantization/test_quant_formats.cpp)
+add_cpu_test(test_q8_0 tests/quantization/test_q8_0.cpp)
+add_cpu_test(test_fixture_generators tests/quantization/test_fixture_generators.cpp)
+add_cpu_test(test_ggml_reference tests/quantization/test_ggml_reference.cpp)
+add_cpu_test(test_numerical_correctness tests/unit/test_numerical_correctness.cpp)
+add_test(NAME kernel_lab_diagnostic_cpu COMMAND kernel_lab_diagnostic --cpu-only)
+
+add_test(NAME quantized_fixture_bytes
+    COMMAND ${CMAKE_COMMAND}
+        -DBIN_DIR=$<TARGET_FILE_DIR:kernel_lab_diagnostic>
+        -DOUT_DIR=${CMAKE_CURRENT_BINARY_DIR}
+        -DEXE_SUFFIX=${CMAKE_EXECUTABLE_SUFFIX}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompareQuantizedFixtures.cmake
 )

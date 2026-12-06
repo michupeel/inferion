@@ -35,6 +35,7 @@ inline void dequantize_q8_0_cpu(
 // CUDA kernel: unfused dequantization followed by GEMV
 // One thread per output row
 // ============================================================================
+#ifndef INFERION_CPU_ONLY_KERNELS
 __global__ void gemv_q8_0_unfused(
     const block_q8_0* __restrict__ W_blocks,
     const half* __restrict__ x,
@@ -127,5 +128,7 @@ inline void launch_gemv_q8_0_warp(
     int blocks = (rows + warps_per_block - 1) / warps_per_block;
     gemv_q8_0_warp<32><<<blocks, threads, 0, stream>>>(d_W, d_x, d_y, rows, cols);
 }
+
+#endif  // INFERION_CPU_ONLY_KERNELS
 
 }  // namespace inferion::kernels

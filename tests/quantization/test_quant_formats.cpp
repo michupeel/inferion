@@ -1,50 +1,9 @@
-// Inferion Kernel Lab — Quantization format correctness tests (CPU-only, no CUDA)
-// Tests block sizes and dequantization algorithms without CUDA dependencies
-#include "../src/kernels/sm86/ggml_quant_types.h"
+// Inferion Kernel Lab block-size and lookup table tests (CPU-only).
+#include "kernels/sm86/ggml_quant_types.h"
 
 #include <cstdio>
-#include <cmath>
-#include <random>
-#include <vector>
-#include <algorithm>
-#include <cstring>
 
 using namespace inferion::kernels;
-
-// Stub for __half2float when compiling without CUDA
-inline float stub_half2float(uint16_t h) {
-    // Simple FP16 to FP32 conversion for testing
-    uint32_t sign = (h >> 15) & 1;
-    int exp = (h >> 10) & 0x1F;
-    uint32_t mant = h & 0x3FF;
-    
-    uint32_t result;
-    if (exp == 0) {
-        if (mant == 0) {
-            result = sign << 31;
-        } else {
-            // Subnormal - normalize it
-            while (!(mant & 0x400)) {
-                mant <<= 1;
-                exp--;
-            }
-            exp++;
-            mant &= ~0x400;
-            result = (sign << 31) | ((exp + 127 - 15) << 23) | (mant << 13);
-        }
-    } else if (exp == 0x1F) {
-        result = (sign << 31) | (0xFF << 23) | (mant << 13);
-    } else {
-        result = (sign << 31) | ((exp + 127 - 15) << 23) | (mant << 13);
-    }
-    
-    float f;
-    memcpy(&f, &result, sizeof(f));
-    return f;
-}
-
-#define __float2half(x) static_cast<uint16_t>(0)  // Stub
-#define __half2float(x) stub_half2float(*reinterpret_cast<uint16_t*>(&(x)))
 
 bool test_block_sizes() {
     printf("Testing block sizes...\n");
@@ -99,9 +58,9 @@ bool test_lookup_tables() {
     
     bool passed = true;
     for (int i = 0; i < 16; ++i) {
-        if (kvalues_iq4nl[i] != expected_iq4nl[i]) {
+        if (iq4nl_value(i) != expected_iq4nl[i]) {
             printf("  FAIL: kvalues_iq4nl[%d] = %d, expected %d\n", 
-                   i, kvalues_iq4nl[i], expected_iq4nl[i]);
+                   i, iq4nl_value(i), expected_iq4nl[i]);
             passed = false;
         }
     }
@@ -111,9 +70,9 @@ bool test_lookup_tables() {
                                0, -1, -2, -3, -4, -6, -8, -12};
     
     for (int i = 0; i < 16; ++i) {
-        if (kvalues_fp4[i] != expected_fp4[i]) {
+        if (e2m1_doubled_value(i) != expected_fp4[i]) {
             printf("  FAIL: kvalues_fp4[%d] = %d, expected %d\n", 
-                   i, kvalues_fp4[i], expected_fp4[i]);
+                   i, e2m1_doubled_value(i), expected_fp4[i]);
             passed = false;
         }
     }

@@ -2,6 +2,8 @@
 // Tests the correctness gate with known valid and invalid output arrays
 #include "inferion/kernels/numerical_correctness.h"
 #include <iostream>
+// Keep assertions active when the build script selects Release.
+#undef NDEBUG
 #include <cassert>
 #include <random>
 

@@ -12,18 +12,16 @@
 
 namespace inferion::kernels {
 
-// CPU reference dequantization for IQ4_XS (always available, host + device)
+// CPU reference dequantization for IQ4_XS.
 inline void dequantize_iq4xs_cpu(const block_iq4_xs* blocks, float* output, int num_blocks) {
     for (int b = 0; b < num_blocks; ++b) {
         const float d = INFERION_FP16_TO_FP32(blocks[b].d);
-        const uint8_t* qs = blocks[b].qs;
         for (int ib = 0; ib < QK_K / 32; ++ib) {
-            const int ls = ((blocks[b].scales_l[ib / 2] >> 4 * (ib % 2)) & 0xf) |
-                           (((blocks[b].scales_h >> 2 * ib) & 3) << 4);
-            const float dl = d * (ls - 32);
+            const uint8_t* qs = blocks[b].qs + ib * 16;
+            const float dl = d * iq4xs_scale(blocks[b], ib);
             for (int j = 0; j < 16; ++j) {
-                output[b * QK_K + ib * 32 + j] = dl * kvalues_iq4nl[qs[j] & 0xf];
-                output[b * QK_K + ib * 32 + j + 16] = dl * kvalues_iq4nl[qs[j] >> 4];
+                output[b * QK_K + ib * 32 + j] = dl * iq4nl_value(qs[j] & 0xf);
+                output[b * QK_K + ib * 32 + j + 16] = dl * iq4nl_value(qs[j] >> 4);
             }
         }
     }
@@ -43,14 +41,13 @@ __global__ void gemv_iq4xs_unfused(const block_iq4_xs* __restrict__ W, const hal
     for (int b = 0; b < nb; ++b) {
         float d = INFERION_FP16_TO_FP32(wr[b].d);
         int bc = b * QK_K;
-        const uint8_t* qs = wr[b].qs;
         for (int ib = 0; ib < 8 && ib * 32 < min(QK_K, cols - bc); ++ib) {
-            int ls = ((wr[b].scales_l[ib/2] >> 4*(ib%2)) & 0xf) | (((wr[b].scales_h >> 2*ib) & 3) << 4);
-            float dl = d * (ls - 32);
+            const uint8_t* qs = wr[b].qs + ib * 16;
+            const float dl = d * iq4xs_scale(wr[b], ib);
             for (int j = 0; j < 16; ++j) {
                 int c0 = bc + ib*32 + j, c1 = c0 + 16;
-                if (c0 < cols) sum += dl * kvalues_iq4nl[qs[j] & 0xf] * __half2float(x[c0]);
-                if (c1 < cols) sum += dl * kvalues_iq4nl[qs[j] >> 4] * __half2float(x[c1]);
+                if (c0 < cols) sum += dl * iq4nl_value(qs[j] & 0xf) * __half2float(x[c0]);
+                if (c1 < cols) sum += dl * iq4nl_value(qs[j] >> 4) * __half2float(x[c1]);
             }
         }
     }
@@ -68,14 +65,13 @@ __global__ void gemv_iq4xs_warp(const block_iq4_xs* __restrict__ W, const half* 
     for (int b = lane; b < nb; b += 32) {
         float d = INFERION_FP16_TO_FP32(wr[b].d);
         int bc = b * QK_K;
-        const uint8_t* qs = wr[b].qs;
         for (int ib = 0; ib < 8 && ib*32 < min(QK_K, cols - bc); ++ib) {
-            int ls = ((wr[b].scales_l[ib/2] >> 4*(ib%2)) & 0xf) | (((wr[b].scales_h >> 2*ib) & 3) << 4);
-            float dl = d * (ls - 32);
+            const uint8_t* qs = wr[b].qs + ib * 16;
+            const float dl = d * iq4xs_scale(wr[b], ib);
             for (int j = 0; j < 16; ++j) {
                 int c0 = bc + ib*32 + j, c1 = c0 + 16;
-                if (c0 < cols) ps += dl * kvalues_iq4nl[qs[j] & 0xf] * __half2float(x[c0]);
-                if (c1 < cols) ps += dl * kvalues_iq4nl[qs[j] >> 4] * __half2float(x[c1]);
+                if (c0 < cols) ps += dl * iq4nl_value(qs[j] & 0xf) * __half2float(x[c0]);
+                if (c1 < cols) ps += dl * iq4nl_value(qs[j] >> 4) * __half2float(x[c1]);
             }
         }
     }

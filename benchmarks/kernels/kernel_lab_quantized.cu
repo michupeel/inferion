@@ -1,19 +1,11 @@
 // Inferion Kernel Lab � Quantized GEMV Benchmark for SM86
-#include "inferion/kernels/bench_harness.h"
 #include "inferion/kernels/model_workloads.h"
 #include "inferion/kernels/numerical_correctness.h"
-#include "../src/kernels/sm86/ggml_quant_types.h"
-#include "../src/kernels/sm86/gemv_fp16.cuh"
-#include "../src/kernels/sm86/gemv_q8_0.cuh"
-#include "../src/kernels/sm86/gemv_iq4xs.cuh"
-#include "../src/kernels/sm86/gemv_q4k.cuh"
-#include "../src/kernels/sm86/gemv_q6k.cuh"
-#include "../src/kernels/sm86/gemv_nvfp4.cuh"
+#include "kernels/sm86/quantized_fixtures.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
-#include <random>
 #include <chrono>
 #include <sstream>
 #include <iomanip>
@@ -56,151 +48,6 @@ static std::string get_git_commit() {
     return "bfad9d2";
 }
 
-struct QuantizedTestWeights {
-    Format format;
-    int rows, cols;
-    std::vector<uint8_t> data;
-};
-
-QuantizedTestWeights generate_quantized_weights(Format fmt, int rows, int cols, uint32_t seed = 42) {
-    QuantizedTestWeights result;
-    result.format = fmt;
-    result.rows = rows;
-    result.cols = cols;
-
-    // Deterministic nonzero fixtures: round total element count up to whole
-    // quantization blocks so the generator, dequantizer, and kernels agree on
-    // block layout even for non-multiple dimensions (e.g. 257-row workloads).
-    int block_elems = 0;
-    switch (fmt) {
-        case Format::Q8_0:     block_elems = QK8_0; break;
-        case Format::IQ4_XS:   block_elems = QK_K; break;
-        case Format::Q4_K:     block_elems = QK_K; break;
-        case Format::Q6_K:     block_elems = QK_K; break;
-        case Format::NVFP4_SW: block_elems = QK_NVFP4; break;
-        default: break;
-    }
-    const int total_elems = ((rows * cols + block_elems - 1) / block_elems) * block_elems;
-
-    std::mt19937 rng(seed);
-    
-    switch (fmt) {
-        case Format::Q8_0: {
-            int num_blocks = total_elems / QK8_0;
-            result.data.resize(num_blocks * sizeof(block_q8_0));
-            for (int b = 0; b < num_blocks; ++b) {
-                block_q8_0& blk = reinterpret_cast<block_q8_0*>(result.data.data())[b];
-                float scale = 0.01f + 0.09f * (rng() % 1000) / 1000.0f;
-                blk.d = __float2half(scale);
-                for (int i = 0; i < QK8_0; ++i) {
-                    blk.qs[i] = static_cast<int8_t>((rng() % 256) - 128);
-                }
-            }
-            break;
-        }
-        case Format::IQ4_XS: {
-            int num_blocks = total_elems / QK_K;
-            result.data.resize(num_blocks * sizeof(block_iq4_xs));
-            for (int b = 0; b < num_blocks; ++b) {
-                block_iq4_xs& blk = reinterpret_cast<block_iq4_xs*>(result.data.data())[b];
-                blk.d = __float2half(0.02f + 0.03f * (rng() % 1000) / 1000.0f);
-                blk.scales_h = rng() & 0xFFFF;
-                for (int i = 0; i < 4; ++i) blk.scales_l[i] = rng() & 0xFF;
-                for (int i = 0; i < QK_K / 2; ++i) blk.qs[i] = rng() & 0xFF;
-            }
-            break;
-        }
-        case Format::Q4_K: {
-            int num_blocks = total_elems / QK_K;
-            result.data.resize(num_blocks * sizeof(block_q4_K));
-            for (int b = 0; b < num_blocks; ++b) {
-                block_q4_K& blk = reinterpret_cast<block_q4_K*>(result.data.data())[b];
-                blk.d = __float2half(0.01f + 0.02f * (rng() % 1000) / 1000.0f);
-                blk.dmin = __float2half(-0.01f + 0.02f * (rng() % 1000) / 1000.0f);
-                for (int i = 0; i < K_SCALE_SIZE; ++i) blk.scales[i] = rng() & 0xFF;
-                for (int i = 0; i < QK_K / 2; ++i) blk.qs[i] = rng() & 0xFF;
-            }
-            break;
-        }
-        case Format::Q6_K: {
-            int num_blocks = total_elems / QK_K;
-            result.data.resize(num_blocks * sizeof(block_q6_K));
-            for (int b = 0; b < num_blocks; ++b) {
-                block_q6_K& blk = reinterpret_cast<block_q6_K*>(result.data.data())[b];
-                blk.d = __float2half(0.02f + 0.02f * (rng() % 1000) / 1000.0f);
-                for (int i = 0; i < QK_K / 2; ++i) blk.ql[i] = rng() & 0xFF;
-                for (int i = 0; i < QK_K / 4; ++i) blk.qh[i] = rng() & 0xFF;
-                for (int i = 0; i < QK_K / 16; ++i) blk.scales[i] = static_cast<int8_t>(rng() % 256);
-            }
-            break;
-        }
-        case Format::NVFP4_SW: {
-            int num_blocks = total_elems / QK_NVFP4;
-            result.data.resize(num_blocks * sizeof(block_nvfp4));
-            for (int b = 0; b < num_blocks; ++b) {
-                block_nvfp4& blk = reinterpret_cast<block_nvfp4*>(result.data.data())[b];
-                for (int s = 0; s < 4; ++s) {
-                    uint8_t ue4m3;
-                    do { ue4m3 = rng() & 0xFF; } while (ue4m3 == 0 || ue4m3 == 0x7F);
-                    blk.d[s] = ue4m3;
-                }
-                for (int i = 0; i < QK_NVFP4 / 2; ++i) blk.qs[i] = rng() & 0xFF;
-            }
-            break;
-        }
-    }
-    return result;
-}
-
-// Dequantize an entire quantized weight buffer into a dense row-major matrix.
-// The output always has qw.rows * qw.cols elements; the last partial block is
-// zero-padded so kernels and reference see identical (zero) contributions.
-std::vector<float> cpu_dequantize(const QuantizedTestWeights& qw) {
-    const size_t total = (size_t)qw.rows * qw.cols;
-    std::vector<float> output(total, 0.0f);
-    switch (qw.format) {
-        case Format::Q8_0: {
-            const block_q8_0* blocks = reinterpret_cast<const block_q8_0*>(qw.data.data());
-            dequantize_q8_0_cpu(blocks, output.data(), qw.data.size() / sizeof(block_q8_0));
-            break;
-        }
-        case Format::IQ4_XS: {
-            const block_iq4_xs* blocks = reinterpret_cast<const block_iq4_xs*>(qw.data.data());
-            dequantize_iq4xs_cpu(blocks, output.data(), qw.data.size() / sizeof(block_iq4_xs));
-            break;
-        }
-        case Format::Q4_K: {
-            const block_q4_K* blocks = reinterpret_cast<const block_q4_K*>(qw.data.data());
-            dequantize_q4k_cpu(blocks, output.data(), qw.data.size() / sizeof(block_q4_K));
-            break;
-        }
-        case Format::Q6_K: {
-            const block_q6_K* blocks = reinterpret_cast<const block_q6_K*>(qw.data.data());
-            dequantize_q6k_cpu(blocks, output.data(), qw.data.size() / sizeof(block_q6_K));
-            break;
-        }
-        case Format::NVFP4_SW: {
-            const block_nvfp4* blocks = reinterpret_cast<const block_nvfp4*>(qw.data.data());
-            dequantize_nvfp4_cpu(blocks, output.data(), qw.data.size() / sizeof(block_nvfp4));
-            break;
-        }
-    }
-    return output;
-}
-
-// Independent CPU reference GEMV: y[r] = sum_c W[r,c] * x[c] in double precision.
-std::vector<double> cpu_reference_gemv(const std::vector<float>& W, const std::vector<half>& x, int rows, int cols) {
-    std::vector<double> y(rows, 0.0);
-    for (int r = 0; r < rows; ++r) {
-        double sum = 0.0;
-        for (int c = 0; c < cols; ++c) {
-            sum += static_cast<double>(W[r * cols + c]) * static_cast<double>(__half2float(x[c]));
-        }
-        y[r] = sum;
-    }
-    return y;
-}
-
 struct BenchmarkResult {
     std::string format, kernel_variant;
     int rows, cols;
@@ -221,11 +68,8 @@ BenchmarkResult run_benchmark(const Workload& workload, Format format, const std
     auto qw = generate_quantized_weights(format, workload.rows, workload.cols);
     auto W_cpu = cpu_dequantize(qw);
     
-    std::vector<half> x_host(workload.cols);
-    std::mt19937 rng(123);
-    std::normal_distribution<float> dist(0.0f, 1.0f);
-    for (int i = 0; i < workload.cols; ++i) x_host[i] = __float2half(dist(rng));
-    
+    auto x_host = generate_fixture_input(workload.cols);
+
     auto ref_output = cpu_reference_gemv(W_cpu, x_host, workload.rows, workload.cols);
     
     void *dW, *dx, *dy;
@@ -323,6 +167,10 @@ BenchmarkResult run_benchmark(const Workload& workload, Format format, const std
 }
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--write-fixtures") {
+        return write_fixture_bytes(argv[2]) ? 0 : 1;
+    }
+
     printf("=== Inferion Quantized GEMV Benchmark ===\n");
     printf("Git commit: %s\n", get_git_commit().c_str());
     
@@ -353,11 +201,10 @@ int main(int argc, char** argv) {
     printf("Workloads: %zu | Profile: %s\n", workloads.size(), profile.c_str());
     
     std::vector<BenchmarkResult> results;
-    Format formats[] = {Format::Q8_0, Format::IQ4_XS, Format::Q4_K, Format::Q6_K, Format::NVFP4_SW};
     
     for (const auto& wl : workloads) {
         if (wl.name == "output_head") continue;
-        for (Format fmt : formats) {
+        for (Format fmt : quantized_formats) {
             results.push_back(run_benchmark(wl, fmt, "warp", 10, 50));
         }
     }
