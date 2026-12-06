@@ -62,5 +62,9 @@ checkpoints/
 *.log
 logs/
 
+# Benchmark transient files (preserve selected results in docs/benchmarks/)
+benchmarks/results/*.log
+benchmarks/state.json
+
 # OS
 Desktop.ini
