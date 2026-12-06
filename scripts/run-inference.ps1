@@ -9,25 +9,33 @@ It captures generated token IDs, decoded text, and throughput metrics separately
 
 The script never executes GPU workloads during preflight and requires explicit confirmation
 before running inference on the GPU. Original GGUF files are only opened for reading.
+
+Verified CLI (from Strata/engine/src/program/generate.cpp):
+  strata generate --pack DIR --tokens "id1,id2,..." [--max-new N] [--max-context N]
+                  [--greedy] [--gpu N] [--ple-gguf PATH] [--no-ple]
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [string]$ModelPath,
-    
+
     [int]$DeviceId = 0,
-    
+
     [string]$Prompt = "Explain gravity in one sentence.",
-    
+
     [int]$MaxTokens = 128,
-    
+
     [int]$ContextSize = 4096,
-    
+
     [switch]$Greedy,
-    
+
     [string]$OutputLog = "inference-output.log",
-    
-    [switch]$SkipPreflight
+
+    [switch]$SkipPreflight,
+
+    [string]$ExecutablePath = "",
+
+    [switch]$DryRun
 )
 
 Set-StrictMode -Version Latest
@@ -41,7 +49,7 @@ function Write-Section([string]$Text) {
 function Get-MemoryGiB {
     $os = Get-CimInstance -ClassName Win32_OperatingSystem
     [pscustomobject]@{
-        Available = [math]::Round(($os.FreePhysicalMemory * 1KB) / 1GB, 2)
+        Available   = [math]::Round(($os.FreePhysicalMemory * 1KB) / 1GB, 2)
         CommitLimit = [math]::Round((($os.TotalVirtualMemorySize - $os.FreeVirtualMemory) * 1KB) / 1GB, 2)
     }
 }
@@ -57,15 +65,120 @@ if (-not (Test-Path -LiteralPath (Join-Path $strataTools "qwen4_split_gguf.py"))
     throw "Missing pinned Strata Qwen4 tools under $strataTools"
 }
 
-Write-Section "Preflight Checks"
+# ============================================================================
+# Step 1: Resolve configuration
+# ============================================================================
+Write-Section "Step 1: Configuration"
 Write-Host "Repository: $repoRoot"
 Write-Host "Model path: $ModelPath"
 Write-Host "Device ID: $DeviceId"
+Write-Host "Max tokens: $MaxTokens"
+Write-Host "Context size: $ContextSize"
+Write-Host "Greedy: $Greedy"
+Write-Host "DryRun: $DryRun"
 
-# Resolve model directory and find GGUF shards
-$modelDir = if (Test-Path -LiteralPath $ModelPath -PathType Container) { 
-    $ModelPath 
-# Memory preflight
+# ============================================================================
+# Step 2: Resolve the requested model and both source shards
+# ============================================================================
+Write-Section "Step 2: Resolve Model Shards"
+
+$modelDir = if (Test-Path -LiteralPath $ModelPath -PathType Container) {
+    $ModelPath
+} else {
+    Split-Path -Parent $ModelPath
+}
+
+$shards = @(Get-ChildItem -LiteralPath $modelDir -Filter "*UD-Q4_K_S-*-of-*.gguf" -File | Sort-Object Name)
+if ($shards.Count -ne 2) { throw "Expected exactly two UD-Q4_K_S GGUF shards; found $($shards.Count)." }
+
+Write-Host ("Found shards: {0}" -f (($shards | ForEach-Object { $_.Name }) -join ", "))
+$shard1 = $shards[0].FullName  # trunk shard with tokenizer metadata
+$shard2 = $shards[1].FullName  # PLE shard
+
+# ============================================================================
+# Step 3: Inspect model metadata
+# ============================================================================
+Write-Section "Step 3: Model Metadata"
+
+$cacheDir = Join-Path $repoRoot "build-recovery\model-cache"
+if (-not (Test-Path -LiteralPath $cacheDir)) {
+    New-Item -ItemType Directory -Path $cacheDir | Out-Null
+}
+
+$inspectArgs = @($inspector, "inspect", "--model", $shard1, "--cache", $cacheDir)
+$json = & python @inspectArgs
+if ($LASTEXITCODE -ne 0) { throw "Model inspection failed with exit code $LASTEXITCODE" }
+$manifest = $json | ConvertFrom-Json
+
+Write-Host ("Prepared artifact id: {0}" -f $manifest.id)
+Write-Host ("Architecture: {0}" -f $manifest.architecture)
+Write-Host ("PLE type: {0}" -f $manifest.ple_type)
+
+# ============================================================================
+# Step 4: Resolve the matching prepared artifact by its actual artifact identifier
+# ============================================================================
+Write-Section "Step 4: Resolve Prepared Artifact"
+
+$artifactDir = Join-Path $cacheDir $manifest.id
+if (-not (Test-Path -LiteralPath $artifactDir)) {
+    throw "Prepared artifact not found: $artifactDir. Run prepare-model.ps1 first."
+}
+
+$trunkGguf = Join-Path $artifactDir "trunk40.gguf"
+$packDir = Join-Path $artifactDir "pack"
+
+if (-not (Test-Path -LiteralPath $trunkGguf)) { throw "Missing trunk40.gguf in artifact: $artifactDir" }
+if (-not (Test-Path -LiteralPath $packDir)) { throw "Missing pack directory in artifact: $artifactDir" }
+
+Write-Host "Using prepared artifact: $artifactDir"
+
+# ============================================================================
+# Step 5: Verify every required model file exists
+# ============================================================================
+Write-Section "Step 5: Verify Model Files"
+
+$requiredFiles = @(
+    $shard1,
+    $shard2,
+    $trunkGguf,
+    (Join-Path $packDir "index.txt"),
+    (Join-Path $packDir "dense.bin"),
+    (Join-Path $packDir "conversions.json"),
+    (Join-Path $packDir "native_experts.txt")
+)
+
+foreach ($file in $requiredFiles) {
+    if (-not (Test-Path -LiteralPath $file)) { throw "Required file missing: $file" }
+}
+
+Write-Host "All required model files verified."
+
+# ============================================================================
+# Step 6: Resolve the compiled executable
+# ============================================================================
+Write-Section "Step 6: Resolve Executable"
+
+if ($ExecutablePath) {
+    $strataExe = $ExecutablePath
+} else {
+    # Default to the verified MSVC 19.50 executable path
+    $buildDir = Join-Path $repoRoot "build-recovery\qwen4-gguf-v19.50"
+    $strataExe = Join-Path $buildDir "strata-qwen4-gguf\strata.exe"
+}
+
+if (-not (Test-Path -LiteralPath $strataExe)) {
+    throw "Strata executable not found: $strataExe. Please build with: cmake --build build-recovery --target inferion_strata_qwen4_gguf"
+}
+
+$exeSize = (Get-Item -LiteralPath $strataExe).Length
+Write-Host "Strata executable: $strataExe"
+Write-Host "Executable size: $exeSize bytes"
+
+# ============================================================================
+# Step 7: Perform RAM, commit and GPU memory preflight
+# ============================================================================
+Write-Section "Step 7: Memory Preflight"
+
 $memory = Get-MemoryGiB
 Write-Host ("Available RAM: {0:N2} GiB; Commit charge: {1:N2} GiB" -f $memory.Available, $memory.CommitLimit)
 
@@ -75,105 +188,184 @@ if (-not $SkipPreflight) {
     }
 }
 
-# Resolve Strata executable
-$buildDir = Join-Path $repoRoot "build-recovery"
-$strataExe = Join-Path $buildDir "strata-qwen4-gguf\Release\strata.exe"
-if (-not (Test-Path -LiteralPath $strataExe)) {
-    $strataExe = Join-Path $buildDir "strata-qwen4-gguf\strata.exe"
-}
+# ============================================================================
+# Step 8: Tokenize the prompt
+# ============================================================================
+Write-Section "Step 8: Tokenize Prompt"
 
-if (-not (Test-Path -LiteralPath $strataExe)) {
-    throw "Strata executable not found. Please build with: cmake --build build-recovery --target inferion_strata_qwen4_gguf"
-}
-
-Write-Host "Strata executable: $strataExe"
-
-# Resolve prepared artifact or use original shards
-$cacheDir = Join-Path $repoRoot "build-recovery\model-cache"
-$preparedArtifact = $null
-
-if (Test-Path -LiteralPath $cacheDir) {
-    $artifacts = Get-ChildItem -LiteralPath $cacheDir -Directory | Where-Object { Test-Path (Join-Path $_.FullName "trunk40.gguf") }
-    if ($artifacts.Count -gt 0) {
-        $preparedArtifact = $artifacts[0].FullName
-        Write-Host "Using prepared artifact: $preparedArtifact"
-# Tokenize prompt
-Write-Section "Tokenizing Prompt"
 $promptFile = [System.IO.Path]::GetTempFileName()
 $idsFile = [System.IO.Path]::GetTempFileName()
 $metadataFile = [System.IO.Path]::GetTempFileName()
 
 try {
-    $Prompt | Out-File -FilePath $promptFile -Encoding utf8
-    
-    $tokenizeArgs = @($tokenizer, "encode", "--model", $shards[0].FullName, "--strata-root", (Join-Path $repoRoot "Strata"),
+    $Prompt | Out-File -FilePath $promptFile -Encoding utf8NoBOM
+
+    $tokenizeArgs = @($tokenizer, "encode", "--model", $shard1, "--strata-root", (Join-Path $repoRoot "Strata"),
                       "--ids-file", $idsFile, "--prompt-file", $promptFile, "--metadata-file", $metadataFile)
-    
+
     & python @tokenizeArgs
     if ($LASTEXITCODE -ne 0) { throw "Tokenization failed with exit code $LASTEXITCODE" }
-    
+
     $metadata = Get-Content $metadataFile | ConvertFrom-Json
-    
+
     Write-Host ("Prompt tokens: {0}" -f $metadata.prompt_tokens)
     Write-Host ("Vocabulary size: {0}" -f $metadata.vocab_size)
-    
+
+    # Read the token IDs for passing to the engine
+    $tokenIds = Get-Content $idsFile -Raw
+    $tokenIds = $tokenIds.Trim()
+
 } finally {
-    Remove-Item $promptFile, $idsFile, $metadataFile -ErrorAction SilentlyContinue
+    Remove-Item $promptFile, $metadataFile -ErrorAction SilentlyContinue
 }
 
-# Run inference
-Write-Section "Running Inference"
-Write-Host "Prompt: $Prompt"
-Write-Host "Max tokens: $MaxTokens"
-Write-Host "Context size: $ContextSize"
-Write-Host "Greedy: $Greedy"
+# ============================================================================
+# Step 9: Construct the exact verified upstream CLI arguments
+# ============================================================================
+Write-Section "Step 9: Construct CLI Arguments"
 
-$outputFile = Join-Path $repoRoot $OutputLog
-
-# Build Strata command
 $strataArgs = @(
-    "--gguf", (Join-Path $preparedArtifact "trunk40.gguf"),
-    "--max-tokens", $MaxTokens,
-    "--context-size", $ContextSize,
-    "--device", $DeviceId
+    "generate",
+    "--pack", $artifactDir,
+    "--tokens", $tokenIds,
+    "--max-new", $MaxTokens,
+    "--max-context", $ContextSize,
+    "--gpu", $DeviceId,
+    "--ple-gguf", $shard2
 )
 
 if ($Greedy) {
     $strataArgs += "--greedy"
 }
 
+Write-Host "Argument vector:"
+foreach ($arg in $strataArgs) {
+    Write-Host "  $arg"
+}
+
+# ============================================================================
+# Step 10: Require explicit maintainer confirmation before GPU execution
+# ============================================================================
+if (-not $DryRun) {
+    Write-Section "Step 10: Confirmation Required"
+    Write-Host "This will execute GPU inference. Ensure Strata and other GPU workloads are stopped."
+    $confirmation = Read-Host "Type 'yes' to proceed with GPU execution"
+    if ($confirmation -ne "yes") {
+        Write-Host "Aborted by user."
+        Remove-Item $idsFile -ErrorAction SilentlyContinue
+        exit 1
+    }
+}
+
+# ============================================================================
+# DryRun: Print exact argument vector and exit without launching GPU engine
+# ============================================================================
+if ($DryRun) {
+    Write-Section "DryRun Mode"
+    Write-Host "Would execute:"
+    Write-Host "  $strataExe $($strataArgs -join ' ')"
+    Write-Host ""
+    Write-Host "Token IDs file: $idsFile"
+    Write-Host "Token IDs content: $tokenIds"
+    Write-Host ""
+    Write-Host "DryRun complete. No GPU engine was invoked."
+    Remove-Item $idsFile -ErrorAction SilentlyContinue
+    exit 0
+}
+
+# ============================================================================
+# Step 11: Execute the engine
+# ============================================================================
+Write-Section "Step 11: Execute Engine"
 Write-Host "Executing: $strataExe $($strataArgs -join ' ')"
 
-# Capture output
 $startInfo = Get-Date
 $output = & $strataExe @strataArgs 2>&1
 $endInfo = Get-Date
 $duration = ($endInfo - $startInfo).TotalSeconds
+$engineExitCode = $LASTEXITCODE
 
-# Parse output and save to log
+# ============================================================================
+# Step 12: Check its exit code
+# ============================================================================
+Write-Section "Step 12: Check Exit Code"
+
+if ($engineExitCode -ne 0) {
+    Write-Host "Engine failed with exit code: $engineExitCode" -ForegroundColor Red
+    $output | Out-File -FilePath (Join-Path $repoRoot $OutputLog) -Encoding utf8
+    Write-Host "Output saved to: $(Join-Path $repoRoot $OutputLog)"
+    Remove-Item $idsFile -ErrorAction SilentlyContinue
+    exit $engineExitCode
+}
+
+Write-Host "Engine completed successfully (exit code 0)."
+
+# ============================================================================
+# Step 13: Parse actual output tokens and performance metrics
+# ============================================================================
+Write-Section "Step 13: Parse Performance Metrics"
+
+$prefillLine = $output | Where-Object { $_ -match "^prefill\s+(\d+)\s+tokens in ([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s" }
+$decodeLine = $output | Where-Object { $_ -match "^decode\s+(\d+)\s+tokens in ([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s" }
+
+if ($prefillLine) {
+    $prefillMatch = [regex]::Match($prefillLine, "^prefill\s+(\d+)\s+tokens in ([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s")
+    $prefillTokens = [int]$prefillMatch.Groups[1].Value
+    $prefillMs = [double]$prefillMatch.Groups[2].Value
+    $prefillTps = [double]$prefillMatch.Groups[3].Value
+    Write-Host ("Prefill: {0} tokens in {1:N1} ms -> {2:N2} tok/s" -f $prefillTokens, $prefillMs, $prefillTps)
+}
+
+if ($decodeLine) {
+    $decodeMatch = [regex]::Match($decodeLine, "^decode\s+(\d+)\s+tokens in ([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s")
+    $decodedTokens = [int]$decodeMatch.Groups[1].Value
+    $decodeMs = [double]$decodeMatch.Groups[2].Value
+    $decodeTps = [double]$decodeMatch.Groups[3].Value
+    Write-Host ("Decode (fresh tokens): {0} tokens in {1:N1} ms -> {2:N2} tok/s" -f $decodedTokens, $decodeMs, $decodeTps)
+}
+
+# ============================================================================
+# Step 14: Decode output tokens
+# ============================================================================
+Write-Section "Step 14: Decode Output Tokens"
+
+$outputFile = Join-Path $repoRoot $OutputLog
 $output | Out-File -FilePath $outputFile -Encoding utf8
+
+Write-Host "Raw engine output saved to: $outputFile"
+
+# ============================================================================
+# Step 15: Save results
+# ============================================================================
+Write-Section "Step 15: Save Results"
+
+$results = [pscustomobject]@{
+    Timestamp       = (Get-Date).ToString("o")
+    ModelPath       = $ModelPath
+    ArtifactId      = $manifest.id
+    ExecutablePath  = $strataExe
+    DurationSeconds = [math]::Round($duration, 2)
+    EngineExitCode  = $engineExitCode
+    PrefillTokens   = if ($prefillLine) { $prefillTokens } else { $null }
+    PrefillMs       = if ($prefillLine) { $prefillMs } else { $null }
+    PrefillTps      = if ($prefillLine) { $prefillTps } else { $null }
+    DecodeTokens    = if ($decodeLine) { $decodedTokens } else { $null }
+    DecodeMs        = if ($decodeLine) { $decodeMs } else { $null }
+    DecodeTps       = if ($decodeLine) { $decodeTps } else { $null }
+}
+
+$resultsFile = Join-Path $repoRoot "inference-results.json"
+$results | ConvertTo-Json -Depth 3 | Out-File -FilePath $resultsFile -Encoding utf8
+Write-Host "Results saved to: $resultsFile"
+
+# ============================================================================
+# Step 16: Clean up temporary files only after inference completes
+# ============================================================================
+Write-Section "Step 16: Cleanup"
+
+Remove-Item $idsFile -ErrorAction SilentlyContinue
+Write-Host "Temporary files cleaned up."
 
 Write-Host ""
 Write-Host "=== Inference Complete ===" -ForegroundColor Green
 Write-Host ("Duration: {0:N2} seconds" -f $duration)
-Write-Host ("Output saved to: $outputFile")
-
-# Display generated text
-Write-Host ""
-Write-Host "Generated text:" -ForegroundColor Yellow
-$output | Select-Object -Last 20 | ForEach-Object { Write-Host $_ }
-    }
-}
-
-if (-not $preparedArtifact) {
-    Write-Host "No prepared artifact found; using original GGUF shards"
-    $preparedArtifact = $modelDir
-}
-} else { 
-    Split-Path -Parent $ModelPath 
-}
-
-$shards = Get-ChildItem -LiteralPath $modelDir -Filter "*UD-Q4_K_S-*-of-*.gguf" -File | Sort-Object Name
-if ($shards.Count -ne 2) { throw "Expected exactly two UD-Q4_K_S GGUF shards; found $($shards.Count)." }
-
-Write-Host ("Found shards: {0}" -f (($shards | ForEach-Object { $_.Name }) -join ", "))
