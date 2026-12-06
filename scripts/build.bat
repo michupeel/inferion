@@ -6,7 +6,9 @@ set "CUDAPATH=C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0"
 set "SDKVERSION=10.0.26100.0"
 set "SDKPATH=C:\Program Files (x86)\Windows Kits\10"
 set "MSVCPath=%VSPATH%\VC\Tools\MSVC\14.29.30133"
+if defined INFERION_MSVC_PATH set "MSVCPath=%INFERION_MSVC_PATH%"
 set "BUILDDIR=%~dp0..\build-recovery"
+if defined INFERION_BUILD_DIR set "BUILDDIR=%INFERION_BUILD_DIR%"
 set "SRCDIR=%~dp0.."
 
 echo === Inferion Build ===
@@ -23,9 +25,9 @@ set "PATH=%MSVCPath%\bin\Hostx64\x64;%CUDAPATH%\bin;%SDKPATH%\bin\%SDKVERSION%\x
 
 echo.
 echo Configuring CMake...
-cmake -G Ninja -S "%SRCDIR%" -B "%BUILDDIR%" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=86 -DCMAKE_CUDA_COMPILER="%CUDAPATH%\bin\nvcc.exe"
+cmake -G Ninja -S "%SRCDIR%" -B "%BUILDDIR%" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=86 -DCMAKE_CUDA_COMPILER="%CUDAPATH%\bin\nvcc.exe" %*
 
-if errorlevel 1 (
+if not "%ERRORLEVEL%"=="0" (
     echo CMake configuration failed
     exit /b 1
 )
@@ -34,7 +36,7 @@ echo.
 echo Building...
 cmake --build "%BUILDDIR%" --config Release --parallel
 
-if errorlevel 1 (
+if not "%ERRORLEVEL%"=="0" (
     echo Build failed
     exit /b 1
 )

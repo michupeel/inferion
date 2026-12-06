@@ -17,7 +17,13 @@ Inferion is an independent research and engineering effort to port and optimize 
 
 ## Current State
 
-This project is in the **Discovery phase**. No end-to-end inference implementation exists yet. The following artifacts document the architectural analysis:
+Inferion builds a pinned Strata q4lite baseline for Qwen4-35B-A3B on SM86
+and a separate Strata native MMVQ backend. The original kernel lab remains the
+research reference. See [the upstream-first integration decision](docs/architecture/UPSTREAM_FIRST_INFERENCE.md)
+for build options, CPU tests and manual GPU validation. RTX 3090 end-to-end
+inference and throughput remain validation milestones.
+
+The discovery artifacts document the earlier architectural analysis:
 
 - [DISCOVERY.md](docs/research/DISCOVERY.md) — Full codebase audit and Blackwell dependency mapping
 - [KERNEL_COMPATIBILITY_MATRIX.md](docs/research/KERNEL_COMPATIBILITY_MATRIX.md) — SM86 compatibility for 38 kernel components

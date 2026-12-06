@@ -76,3 +76,6 @@ add_test(NAME quantized_fixture_bytes
         -DEXE_SUFFIX=${CMAKE_EXECUTABLE_SUFFIX}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompareQuantizedFixtures.cmake
 )
+
+include(cmake/StrataQ4Lite.cmake)
+include(cmake/StrataMmvq.cmake)

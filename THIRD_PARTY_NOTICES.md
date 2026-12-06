@@ -57,7 +57,7 @@ qwengine vendors the following MIT-licensed dependencies:
 | Pinned Commit | `a653051aedbb93dd99473d8bbc6ad23461bb65f6` |
 | Branch | pr8149 |
 | PR Base | `f60fcb314f0e6e58f0609fbcd1b1e83eb263e800` (main) |
-| Classification | Architectural inspiration and reference implementations; no code copied at Discovery phase |
+| Classification | Pinned build dependency and reference implementation |
 
 PR #8149 commits analyzed:
 - `a653051ae` — perf/sm86: Solo Wide-64 coalesced SMEM Q8_0 TC, adaptive GDN split, SuffixDrafter v5
@@ -89,17 +89,38 @@ their own licenses:
 
 ## Adapted Components
 
-*No source code has been copied, adapted, or reused from upstream projects at the Discovery phase. This section will be updated as implementation proceeds.*
+### Strata q4lite and native MMVQ
 
-Each adapted component will include:
-- Upstream project and author
-- Original license and SPDX identifier
-- Pinned commit SHA
-- Source path in upstream repository
-- Local destination path
-- Summary of modifications
-- Required redistribution notices
-- Verification status
+Both optional builds use the original source directly from the Strata checkout
+at `a653051aedbb93dd99473d8bbc6ad23461bb65f6`. Upstream source files and Git
+commits are retained unmodified in that checkout. Inferion owns the build
+integration and MMVQ adapter.
+
+| Module | Original source paths | Inferion integration |
+|---|---|---|
+| Qwen4 q4lite inference | `engine/src/q4lite/`, its source lists in `CMakeLists.txt` and `q4_mixer_sources.cmake`, `engine/include/strata/`, plus the named artifact reader, CPU codecs, platform, PLE, Ling CUDA and token mixer dependencies | `cmake/StrataQ4Lite.cmake` builds the standalone SM86 executable. `cmake/StrataQ4LiteTests.cmake` links the upstream host tests in `engine/tests/q4lite/` and `engine/tests/quant/strata_reader_layout_test.cpp`. |
+| Native MMVQ | `engine/src/kernels/cuda/{native_mmvq.cu,dense_i8_tc.cu,iq_kernels.cu,rdna_mmvq.cu,nvfp4_decode_sm120_absent.cpp}`, their local CUDA headers, `engine/include/strata/` and `engine/third_party/ggml/` | `cmake/StrataMmvq.cmake` builds the unchanged kernel sources and the upstream parity drivers in `engine/src/kernels/`. `src/upstream/strata_mmvq.cpp` is the Inferion adapter. |
+
+- **Strata (MIT)**. Copyright ? 2026 Niko1221 and the Strata contributors.
+  See the pinned `LICENSE` and applicable files in `notices/` for the complete
+  terms. RubenTorney authored the pinned SM86 optimization commit `a653051ae`.
+- **GGML (MIT)**. Copyright ? 2023?2026 The ggml authors. Strata's
+  `engine/third_party/ggml/{LICENSE,VERSION.txt}` identifies its headers at
+  llama.cpp `3cf03257f219afbe7334045ff7c6a06ac68c627d`. Strata's
+  `native_mmvq.cu` retains the MIT license and identifies GGML's original
+  `ggml/src/ggml-cuda/{quantize.cu,vecdotq.cuh,mmvq.cu,common.cuh}` and
+  `ggml/src/ggml-common.h`. `ggml-common-tq.h` additionally credits
+  `agentionai/llama.cpp` `073bc9e68` (MIT). q4lite's native RoPE, QSA,
+  indexer and QSA score CUDA sources also retain the GGML MIT notices.
+- **Zstandard decoder (BSD-3-Clause)**. Copyright ? Meta Platforms, Inc.
+  and affiliates. The q4lite build uses the pinned decoder and original
+  `engine/third_party/zstd-dec/LICENSE` terms.
+- **CUDA Toolkit**. These targets use the system CUDA Toolkit under NVIDIA's
+  terms. The repository distributes neither GPU binaries nor the toolkit.
+
+Any redistribution of the built modules must include their applicable license
+texts and notices. The build does not copy source into Inferion or install
+anything into the production Strata environment.
 
 **Never assume that the repository's root license automatically covers every embedded third-party component.** Components with unresolved licensing obligations must be quarantined.
 
