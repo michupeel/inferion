@@ -11,9 +11,20 @@ set(CMAKE_CUDA_ARCHITECTURES "86;120a")
 # Exclude upstream reference directories from build
 list(APPEND CMAKE_IGNORE_PATH "${CMAKE_SOURCE_DIR}/qwengine" "${CMAKE_SOURCE_DIR}/Strata")
 
+# Include paths
+include_directories(${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
+
 # Smoke test
 add_executable(sm86_smoke tests/smoke/sm86_smoke.cu)
 set_target_properties(sm86_smoke PROPERTIES
     CUDA_SEPARABLE_COMPILATION ON
     POSITION_INDEPENDENT_CODE ON
 )
+
+# Kernel Lab benchmark (FP16 GEMV vertical slice)
+add_executable(kernel_lab_fp16 benchmarks/kernels/kernel_lab_fp16.cu)
+set_target_properties(kernel_lab_fp16 PROPERTIES
+    CUDA_SEPARABLE_COMPILATION ON
+    POSITION_INDEPENDENT_CODE ON
+)
+target_include_directories(kernel_lab_fp16 PRIVATE ${CMAKE_SOURCE_DIR}/src)
