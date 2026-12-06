@@ -1,0 +1,27 @@
+# Citation.cff — Machine-readable citation metadata for qwengine-ampere
+
+cff-version: "1.2.0"
+message: "If you use this software in your research, please cite it using these metadata."
+title: "qwengine-ampere: High-Performance CUDA Inference Engine for Qwen4-35B-A3B on NVIDIA Ampere"
+abstract: >
+  An independent research and engineering effort to port and optimize the
+  Qwen4-35B-A3B inference pipeline for NVIDIA Ampere (SM86) GPUs and mixed
+  Ampere-Blackwell multi-GPU configurations. Currently in the Discovery phase;
+  no end-to-end inference implementation exists yet.
+type: software
+license: "Apache-2.0"
+repository-code: "https://github.com/michupeel/qwengine-ampere"
+authors:
+  - name: "michupeel"
+    alias: qwengine-ampere-maintainer
+date-released: "2026-07"
+version: "0.0.0-dev"
+keywords:
+  - cuda
+  - inference
+  - qwen4
+  - ampere
+  - sm86
+  - gpu
+  - speculative-decoding
+  - mixture-of-experts

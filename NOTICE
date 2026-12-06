@@ -1,0 +1,28 @@
+qwengine-ampere
+
+This project is an independent research and engineering effort targeting
+NVIDIA Ampere (SM86) inference for Qwen4-35B-A3B. It is not officially
+affiliated with NVIDIA, Qwen, qwengine, or Strata.
+
+The project draws architectural inspiration from the following upstream
+projects, whose code and documentation were studied during the Discovery
+phase:
+
+qwengine (Apache License 2.0)
+https://github.com/satellitedown/qwengine
+Commit: 93bb63a8dc88311b7d2fa682ee0d9b8169db8065 (main branch)
+qwengine is itself derived from fngine, ingine, and Cinference (which is
+derived from NInfer). See qwengine/NOTICE for full attribution.
+
+Strata (MIT License)
+https://github.com/Niko1221/Strata
+Commit: a653051aedbb93dd99473d8bbc6ad23461bb65f6 (pr8149 branch)
+PR #8149 contains SM86-specific optimizations analyzed in this project.
+
+No source code from these projects has been copied into this repository
+at the Discovery phase. Future implementation work may adapt specific
+algorithms or kernel patterns, in which case per-component provenance
+will be recorded in THIRD_PARTY_NOTICES.md and docs/research/UPSTREAM_SOURCES.md.
+
+Model weights are not included in this source distribution. The Qwen4-35B-A3B
+base weights and any quantized variants carry their own licenses and notices.

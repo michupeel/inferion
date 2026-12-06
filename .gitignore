@@ -1,0 +1,66 @@
+# Reference repositories (managed as pinned upstream references, never committed)
+qwengine/
+Strata/
+
+# Build artifacts
+build/
+build-*/
+cmake-build-*/
+out/
+*.o
+*.obj
+*.so
+*.dylib
+*.dll
+*.a
+*.lib
+*.exe
+*.pdb
+*.exp
+
+# CUDA intermediates
+*.cubin
+*.fatbin
+*.ptx
+
+# IDE / editor
+.vs/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Secrets and credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Model weights (never commit)
+*.gguf
+*.safetensors
+*.bin
+*.ckpt
+*.pt
+*.onnx
+models/
+checkpoints/
+
+# Logs
+*.log
+logs/
+
+# OS
+Desktop.ini
