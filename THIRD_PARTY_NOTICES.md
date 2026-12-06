@@ -3,6 +3,20 @@
 This document records the licensing provenance of all third-party components
 studied, referenced, or adapted in this project.
 
+**Inferion is not a clean-room implementation.** It studies, adapts, integrates,
+and extends existing open-source implementations. Every reused or adapted component
+must be recorded here with full provenance details.
+
+## Provenance Classification
+
+Each component is classified as one of:
+- **Directly reused** — Source code copied verbatim from upstream
+- **Adapted/modified** — Upstream implementation modified for Inferion's needs
+- **Independently implemented** — Written from scratch by Inferion authors
+- **Architectural inspiration** — Design patterns studied but not code-copied
+- **Scientific reference** — Academic or technical reference only
+- **Third-party benchmark claim** — Performance data cited from upstream
+
 ## Upstream Projects Studied (Discovery Phase)
 
 ### qwengine
@@ -16,7 +30,7 @@ studied, referenced, or adapted in this project.
 | SPDX Identifier | Apache-2.0 |
 | Pinned Commit | `93bb63a8dc88311b7d2fa682ee0d9b8169db8065` |
 | Branch | main |
-| Status | Studied for architectural reference; no code copied |
+| Classification | Architectural inspiration; no code copied at Discovery phase |
 
 qwengine's own NOTICE file attributes derivation from:
 - **fngine** (Apache-2.0) — https://github.com/satellitedown/fngine
@@ -43,7 +57,7 @@ qwengine vendors the following MIT-licensed dependencies:
 | Pinned Commit | `a653051aedbb93dd99473d8bbc6ad23461bb65f6` |
 | Branch | pr8149 |
 | PR Base | `f60fcb314f0e6e58f0609fbcd1b1e83eb263e800` (main) |
-| Status | Studied for SM86 kernel solutions; no code copied |
+| Classification | Architectural inspiration and reference implementations; no code copied at Discovery phase |
 
 PR #8149 commits analyzed:
 - `a653051ae` — perf/sm86: Solo Wide-64 coalesced SMEM Q8_0 TC, adaptive GDN split, SuffixDrafter v5
@@ -56,6 +70,14 @@ PR #8149 commits analyzed:
 - `b36142e94` — prefill/cuda: enable fused IQ4_XS down projection on sm_80+
 - `a19e29c38` — kernels/cuda: fuse QSA attention output gate + FP16 epilogue
 
+### Additional Upstream References
+
+| Project | Author | License | Notes |
+|---------|--------|---------|-------|
+| ggml | The ggml authors | MIT | Referenced via Strata's GGUF reader |
+| DFlash2 kernels | Jesús Gulfo (tjm8874) | MIT | Referenced via Strata notices |
+| Qwen4 tokenizer files | Qwen team, Alibaba Cloud | Apache-2.0 | Reference data only |
+
 ## Model Weights
 
 Model weights are **not included** in this repository and are governed by
@@ -67,7 +89,7 @@ their own licenses:
 
 ## Adapted Components
 
-*None at this time. This section will be updated as implementation proceeds.*
+*No source code has been copied, adapted, or reused from upstream projects at the Discovery phase. This section will be updated as implementation proceeds.*
 
 Each adapted component will include:
 - Upstream project and author
@@ -77,3 +99,8 @@ Each adapted component will include:
 - Local destination path
 - Summary of modifications
 - Required redistribution notices
+- Verification status
+
+**Never assume that the repository's root license automatically covers every embedded third-party component.** Components with unresolved licensing obligations must be quarantined.
+
+Machine-readable provenance is maintained in [docs/provenance.json](docs/provenance.json).

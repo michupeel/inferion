@@ -1,4 +1,4 @@
-# Contributing to qwengine-ampere
+# Contributing to Inferion
 
 Thank you for your interest in contributing!
 

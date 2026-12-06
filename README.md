@@ -1,12 +1,12 @@
-# qwengine-ampere
+# Inferion
 
 **Status: Experimental / Research Phase**
 
-High-performance CUDA inference engine for Qwen4-35B-A3B, targeting NVIDIA Ampere (SM86) and heterogeneous Ampere–Blackwell GPU configurations.
+High-performance LLM inference. Built for consumer GPUs.
 
 ## Overview
 
-qwengine-ampere is an independent research and engineering effort to port and optimize the Qwen4-35B-A3B inference pipeline for NVIDIA Ampere GPUs (RTX 3090, SM86) and mixed Ampere–Blackwell multi-GPU setups. The project draws inspiration from existing inference engines but is not officially affiliated with NVIDIA, Qwen, qwengine, or Strata.
+Inferion is an independent research and engineering effort to port and optimize the Qwen4-35B-A3B inference pipeline for NVIDIA Ampere GPUs (RTX 3090, SM86) and mixed Ampere–Blackwell multi-GPU setups. The project studies, adapts, integrates, and extends existing open-source implementations — it is not a clean-room implementation. Inferion is not officially affiliated with NVIDIA, Qwen, qwengine, or Strata.
 
 ### Key Research Areas
 
@@ -42,9 +42,55 @@ Qwen4-35B-A3B (`qwen4_moe` architecture):
 - 256 NVFP4 routed experts per layer, top-8 softmax routing
 - Hidden size 2048, 4 gated-residual streams, vocab 248,320
 
+## Acknowledgements & Upstream Projects
+
+Inferion is an independently maintained project that studies, adapts, integrates, and extends existing open-source implementations. It is **not** a clean-room implementation. We gratefully acknowledge the following upstream projects and contributors whose work made this research possible:
+
+### qwengine (Apache-2.0)
+- **Author:** satellitedown
+- **Repository:** https://github.com/satellitedown/qwengine
+- **Pinned commit:** `93bb63a8dc88311b7d2fa682ee0d9b8169db8065` (main)
+- qwengine is itself derived from fngine, ingine, Cinference (derived from NInfer). See qwengine/NOTICE for full attribution.
+- Inferion draws architectural inspiration from qwengine's inference pipeline, kernel architecture, DFlash2 speculative decoding, GDN recurrent layers, QSA sparse attention, and MoE routing.
+
+### Strata (MIT)
+- **Author:** Niko1221 and contributors
+- **Repository:** https://github.com/Niko1221/Strata
+- **Pinned commit:** `a653051aedbb93dd99473d8bbc6ad23461bb65f6` (pr8149 branch)
+- PR #8149 contains SM86-specific optimizations analyzed in this project, including MMVQ interleaved tables measured on RTX 3090, fused CUDA kernels, and w4a8 NVFP4 paths.
+
+### Strata PR #8149 Contributors
+The following commits from Strata PR #8149 are analyzed as reference implementations:
+- `a653051ae` — perf/sm86: Solo Wide-64 coalesced SMEM Q8_0 TC, adaptive GDN split, SuffixDrafter v5
+- `4872b41b2` — dflash2/cuda: support >8-row wide verify commits
+- `4e993789b` — dflash2/cuda: tune Q4_0 and Q8_0 GEMM variants for sm_86
+- `e1fa87592` — kernels/cuda: add sm_86 80+ SM interleaved MMVQ tables
+- `19c0a9e00` — kernels/cuda: specialize prompt_attn_i8v3 for G <= 8
+- `9119a1588` — dflash2/cuda: generalize head/hidden geometry for Qwen4-35B-A3B
+- `2c7f9f557` — prefill/cuda: raise kMaxBatch to 256
+- `b36142e94` — prefill/cuda: enable fused IQ4_XS down projection on sm_80+
+- `a19e29c38` — kernels/cuda: fuse QSA attention output gate + FP16 epilogue
+
+### Other Upstream References
+- **ggml** (MIT) — Copyright (c) 2023-2026 The ggml authors; referenced via Strata's GGUF reader
+- **DFlash2 kernels by tjm8874** (MIT) — Copyright (c) 2026 Jesús Gulfo; referenced via Strata notices
+- **Qwen team, Alibaba Cloud** — Qwen4 tokenizer reference files (Apache-2.0)
+
+Full per-component provenance is recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/provenance.json](docs/provenance.json).
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Repository
+
+- **Project:** Inferion
+- **Repository:** https://github.com/michupeel/inferion
+- **Maintainer:** michupeel
+- **CLI:** `inferion`
+- **C++ namespace:** `inferion`
+- **CMake project:** `Inferion`
+- **Environment variable prefix:** `INFERION_`
 
 ## Disclaimer
 

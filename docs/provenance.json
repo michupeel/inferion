@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "project": "Inferion",
+  "repository": "https://github.com/michupeel/inferion",
+  "license": "Apache-2.0",
+  "description": "Machine-readable provenance manifest for Inferion. Records all upstream components studied, referenced, or adapted.",
+  "upstream_projects": [
+    {
+      "name": "qwengine",
+      "author": "satellitedown",
+      "repository": "https://github.com/satellitedown/qwengine",
+      "license": "Apache-2.0",
+      "spdx_identifier": "Apache-2.0",
+      "pinned_commit": "93bb63a8dc88311b7d2fa682ee0d9b8169db8065",
+      "branch": "main",
+      "classification": "architectural-inspiration",
+      "code_copied": false,
+      "notes": "Primary reference for Qwen4-35B-A3B inference architecture. Derived from fngine, ingine, Cinference (derived from NInfer).",
+      "transitive_attributions": [
+        {"name": "fngine", "license": "Apache-2.0"},
+        {"name": "ingine", "license": "Apache-2.0"},
+        {"name": "Cinference", "license": "Apache-2.0"},
+        {"name": "NInfer", "author": "Neroued", "license": "Apache-2.0"}
+      ],
+      "vendored_dependencies": [
+        {"name": "cpp-httplib", "license": "MIT", "copyright": "(c) 2017 yhirose"},
+        {"name": "llama-jinja", "license": "MIT", "copyright": "(c) 2023-2026 The ggml authors"},
+        {"name": "nlohmann/json", "license": "MIT", "copyright": "(c) 2013-2025 Niels Lohmann"},
+        {"name": "spdlog", "license": "MIT", "copyright": "(c) 2016-present Gabi Melman and contributors"},
+        {"name": "utf8proc", "license": "MIT/Public Domain"}
+      ]
+    },
+    {
+      "name": "Strata",
+      "author": "Niko1221 and contributors",
+      "repository": "https://github.com/Niko1221/Strata",
+      "license": "MIT",
+      "spdx_identifier": "MIT",
+      "pinned_commit": "a653051aedbb93dd99473d8bbc6ad23461bb65f6",
+      "branch": "pr8149",
+      "pr_base_commit": "f60fcb314f0e6e58f0609fbcd1b1e83eb263e800",
+      "classification": "architectural-inspiration-and-reference",
+      "code_copied": false,
+      "notes": "SM86-specific optimizations analyzed. PR #8149 contains MMVQ tables measured on RTX 3090, fused CUDA kernels, w4a8 NVFP4 paths.",
+      "pr8149_commits": [
+        {"sha": "a653051ae", "description": "perf/sm86: Solo Wide-64 coalesced SMEM Q8_0 TC, adaptive GDN split, SuffixDrafter v5"},
+        {"sha": "4872b41b2", "description": "dflash2/cuda: support >8-row wide verify commits"},
+        {"sha": "4e993789b", "description": "dflash2/cuda: tune Q4_0 and Q8_0 GEMM variants for sm_86"},
+        {"sha": "e1fa87592", "description": "kernels/cuda: add sm_86 80+ SM interleaved MMVQ tables"},
+        {"sha": "19c0a9e00", "description": "kernels/cuda: specialize prompt_attn_i8v3 for G <= 8"},
+        {"sha": "9119a1588", "description": "dflash2/cuda: generalize head/hidden geometry for Qwen4-35B-A3B"},
+        {"sha": "2c7f9f557", "description": "prefill/cuda: raise kMaxBatch to 256"},
+        {"sha": "b36142e94", "description": "prefill/cuda: enable fused IQ4_XS down projection on sm_80+"},
+        {"sha": "a19e29c38", "description": "kernels/cuda: fuse QSA attention output gate + FP16 epilogue"}
+      ]
+    },
+    {
+      "name": "ggml",
+      "author": "The ggml authors",
+      "license": "MIT",
+      "classification": "scientific-reference",
+      "code_copied": false,
+      "notes": "Referenced via Strata's GGUF reader. Not directly included."
+    },
+    {
+      "name": "DFlash2 kernels",
+      "author": "Jesús Gulfo (tjm8874)",
+      "license": "MIT",
+      "classification": "scientific-reference",
+      "code_copied": false,
+      "notes": "Referenced via Strata notices. Kernels k_df2_tile_part and k_df2_select."
+    }
+  ],
+  "adapted_components": [],
+  "independently_implemented_components": [],
+  "quarantined_components": [],
+  "last_updated": "2026-07"
+}

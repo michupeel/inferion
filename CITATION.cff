@@ -1,8 +1,8 @@
-# Citation.cff — Machine-readable citation metadata for qwengine-ampere
+# Citation.cff — Machine-readable citation metadata for Inferion
 
 cff-version: "1.2.0"
 message: "If you use this software in your research, please cite it using these metadata."
-title: "qwengine-ampere: High-Performance CUDA Inference Engine for Qwen4-35B-A3B on NVIDIA Ampere"
+title: "Inferion: High-Performance LLM Inference Built for Consumer GPUs"
 abstract: >
   An independent research and engineering effort to port and optimize the
   Qwen4-35B-A3B inference pipeline for NVIDIA Ampere (SM86) GPUs and mixed
@@ -10,10 +10,10 @@ abstract: >
   no end-to-end inference implementation exists yet.
 type: software
 license: "Apache-2.0"
-repository-code: "https://github.com/michupeel/qwengine-ampere"
+repository-code: "https://github.com/michupeel/inferion"
 authors:
   - name: "michupeel"
-    alias: qwengine-ampere-maintainer
+    alias: inferion-maintainer
 date-released: "2026-07"
 version: "0.0.0-dev"
 keywords:

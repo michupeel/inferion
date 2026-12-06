@@ -8,11 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Project rebranded from qwengine-ampere to **Inferion**
 - Initial repository structure and governance documents
 - Discovery phase artifacts (archived in Polish, translation pending)
 - Project identity files (README, LICENSE, NOTICE, AGENTS.md, etc.)
 - CI workflow scaffolding
 - Upstream source provenance documentation
+- Machine-readable provenance manifest (docs/provenance.json)
+- Acknowledgements & Upstream Projects section in README
+
+### Changed
+- Repository URL updated to https://github.com/michupeel/inferion
+- CLI name: `inferion`
+- C++ namespace: `inferion`
+- CMake project: `Inferion`
+- Environment variable prefix: `INFERION_`
+- NOTICE and THIRD_PARTY_NOTICES.md updated to reflect that Inferion is not a clean-room implementation
 
 ### Notes
 - This project is in the **Discovery / Research phase**

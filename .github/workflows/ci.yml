@@ -6,13 +6,17 @@ on:
   pull_request:
     branches: [main]
 
+# Least-privilege permissions for all jobs
+permissions:
+  contents: read
+
 jobs:
   documentation:
     name: Documentation Validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
       - name: Check Markdown files exist
         run: |
           test -f README.md || exit 1
@@ -20,7 +24,7 @@ jobs:
           test -f NOTICE || exit 1
           test -f AGENTS.md || exit 1
           test -f CHANGELOG.md || exit 1
-          
+
       - name: Verify no Polish characters in root docs
         run: |
           # Ensure English-only policy for repository content
@@ -29,20 +33,26 @@ jobs:
             exit 1
           fi
 
+      - name: Verify provenance manifest exists and is valid JSON
+        run: |
+          test -f docs/provenance.json || exit 1
+          python3 -c "import json; json.load(open('docs/provenance.json'))" || exit 1
+
   formatting:
     name: Code Formatting Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
       - name: Install clang-format
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-format
-          
+          sudo apt-get install -y clang-format-18 || sudo apt-get install -y clang-format
+
       - name: Check C++ formatting (when source exists)
         run: |
           if find src include -name "*.cpp" -o -name "*.cu" -o -name "*.cuh" 2>/dev/null | head -1 | grep -q .; then
+            find src include \( -name "*.cpp" -o -name "*.cu" -o -name "*.cuh" \) -exec clang-format-18 --dry-run --Werror {} + 2>/dev/null || \
             find src include \( -name "*.cpp" -o -name "*.cu" -o -name "*.cuh" \) -exec clang-format --dry-run --Werror {} +
           else
             echo "No C++ source files to check yet"
@@ -52,31 +62,48 @@ jobs:
     name: License and Attribution Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
       - name: Verify LICENSE file exists and is Apache-2.0
         run: |
           test -f LICENSE || exit 1
           grep -q "Apache License" LICENSE || exit 1
-          
+
       - name: Verify NOTICE file exists
         run: |
           test -f NOTICE || exit 1
-          
+
       - name: Check THIRD_PARTY_NOTICES.md exists
         run: |
           test -f THIRD_PARTY_NOTICES.md || exit 1
 
+      - name: Verify provenance manifest completeness
+        run: |
+          test -f docs/provenance.json || exit 1
+          python3 -c "
+          import json, sys
+          p = json.load(open('docs/provenance.json'))
+          assert p.get('project') == 'Inferion', 'Missing project field'
+          assert len(p.get('upstream_projects', [])) > 0, 'No upstream projects recorded'
+          for up in p['upstream_projects']:
+              assert 'name' in up, f'Missing name in upstream: {up}'
+              assert 'license' in up, f'Missing license in upstream: {up}'
+          print('Provenance manifest OK')
+          "
+
   secret-scan:
     name: Secret Scanning
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
-          
+
       - name: TruffleHog Secret Scan
-        uses: trufflesecurity/trufflehog@main
+        uses: trufflesecurity/trufflehog@871d7a6020d09d5f432b1c2fa470be6b58f6e9d8 # main (pin to release SHA when available)
         with:
           path: ./
           base: ${{ github.event.repository.default_branch }}
@@ -86,8 +113,8 @@ jobs:
     name: Build Configuration Validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
       - name: Check CMake files are valid (when they exist)
         run: |
           if find . -name "CMakeLists.txt" -not -path "./qwengine/*" -not -path "./Strata/*" 2>/dev/null | head -1 | grep -q .; then
@@ -96,11 +123,13 @@ jobs:
             echo "No CMake configuration yet (expected in Discovery phase)"
           fi
 
-  # GPU tests require CUDA-capable runners and are NOT run on hosted runners
-  # This job is a placeholder to document the separation
+  # GPU tests require CUDA-capable runners and are NOT run on hosted runners.
+  # This job documents the separation between CPU CI and GPU validation.
+  # Hosted GitHub Actions runners do NOT have CUDA GPUs.
+  # GPU validation requires self-hosted hardware and is tracked separately.
   gpu-validation:
-    name: GPU Validation (Requires CUDA Hardware)
+    name: GPU Validation (Requires CUDA Hardware — NOT run on hosted runners)
     runs-on: ubuntu-latest
-    if: false  # Disabled until CUDA runner is available
+    if: false  # Disabled until CUDA runner is available; never enable for public PRs
     steps:
       - run: echo "GPU validation requires CUDA-capable hardware. Not run on hosted runners."
