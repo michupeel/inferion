@@ -226,7 +226,11 @@ Write-Section "Step 9: Construct CLI Arguments"
 
 $strataArgs = @(
     "generate",
-    "--pack", $artifactDir,
+    "--pack", (Join-Path $artifactDir "pack"),
+    "--native", (Join-Path $artifactDir "trunk40.gguf"),
+    "--native-dense-gguf", (Join-Path $artifactDir "trunk40.gguf"),
+    "--spec", "2",
+    "--prefill", "256",
     "--tokens", $tokenIds,
     "--max-new", $MaxTokens,
     "--max-context", $ContextSize,
