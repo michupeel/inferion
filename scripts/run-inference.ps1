@@ -198,8 +198,7 @@ $idsFile = [System.IO.Path]::GetTempFileName()
 $metadataFile = [System.IO.Path]::GetTempFileName()
 
 try {
-    $Prompt | Out-File -FilePath $promptFile -Encoding utf8NoBOM
-
+    [System.IO.File]::WriteAllText($promptFile, $Prompt, [System.Text.UTF8Encoding]::new($false))
     $tokenizeArgs = @($tokenizer, "encode", "--model", $shard1, "--strata-root", (Join-Path $repoRoot "Strata"),
                       "--ids-file", $idsFile, "--prompt-file", $promptFile, "--metadata-file", $metadataFile)
 
@@ -225,7 +224,6 @@ try {
 Write-Section "Step 9: Construct CLI Arguments"
 
 $strataArgs = @(
-    "generate",
     "--pack", (Join-Path $artifactDir "pack"),
     "--native", (Join-Path $artifactDir "trunk40.gguf"),
     "--native-dense-gguf", (Join-Path $artifactDir "trunk40.gguf"),
@@ -284,7 +282,14 @@ Write-Section "Step 11: Execute Engine"
 Write-Host "Executing: $strataExe $($strataArgs -join ' ')"
 
 $startInfo = Get-Date
-$output = & $strataExe @strataArgs 2>&1
+$previousErrorAction = $ErrorActionPreference
+try {
+    $ErrorActionPreference = "Continue"
+    $output = & $strataExe @strataArgs 2>&1
+    $engineExitCode = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = $previousErrorAction
+}
 $endInfo = Get-Date
 $duration = ($endInfo - $startInfo).TotalSeconds
 $engineExitCode = $LASTEXITCODE
