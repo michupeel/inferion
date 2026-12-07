@@ -1,7 +1,7 @@
 {
     "date":  "2026-12-07",
     "experiment":  "sm86_coding_baseline_1024",
-    "status":  "ENGINE_PASS_TEXT_PENDING",
+    "status":  "COHERENT_CODE_GENERATION_PASS",
     "git_revision":  "a2c25223dca1b95a3067b13343b766b1dd6075c9",
     "backend":  "integrated_strata",
     "engine_version":  "0.1.75.0",
@@ -39,5 +39,9 @@
     "adaptive_experts_swapped":  132,
     "engine_exit_code":  0,
     "repetitions":  1,
-    "target_300_verified":  false
+    "target_300_verified":  false,
+    "decoded_text_verified":  true,
+    "output_truncated":  true,
+    "functional_code_validated":  false,
+    "validation_notes":  "Coherent Python implementation, correct task context, no observed repetitive degeneration. Generation stopped at 1024-token limit. Functional correctness not tested."
 }
