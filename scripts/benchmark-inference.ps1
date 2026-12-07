@@ -139,6 +139,9 @@ if ($DryRun) {
 # ============================================================================
 # Step 3: Execute benchmark matrix
 # ============================================================================
+$timestamp = Get-Date -Format "yyyy-MM-ddTHH-mm-ss"
+$allResults = @(); $runIndex = 0
+
 Write-Section "Executing Benchmark Matrix"
 foreach ($genLen in $genLengths) {
     foreach ($ps in $promptSpecs) {
@@ -170,8 +173,7 @@ foreach ($genLen in $genLengths) {
                 $metrics = Parse-EngineMetrics $engineOut
                 $logFile = Join-Path $resultsDir "bench_${label}_${timestamp}.log"
                 $engineOut | Out-File -FilePath $logFile -Encoding utf8
-$timestamp = Get-Date -Format "yyyy-MM-ddTHH-mm-ss"
-$allResults = @(); $runIndex = 0
+
                 $result = [pscustomobject]@{
                     RunIndex=$runIndex; ConfigLabel=$label; Timestamp=(Get-Date).ToString("o")
                     GenerationLength=$genLen; PromptSpec=$ps.Label; TargetPromptTokens=$ps.Tokens; ActualPromptTokens=$actualPt
