@@ -1,7 +1,7 @@
 {
     "date":  "2026-12-07",
     "experiment":  "qwen4_sm86_first_decode",
-    "status":  "ENGINE_PASS_TEXT_UNVERIFIED",
+    "status":  "SEMANTIC_PASS_EOS_PENDING",
     "backend":  "integrated_strata",
     "engine_version":  "0.1.75.0",
     "upstream_commit":  "a653051aedbb93dd99473d8bbc6ad23461bb65f6",
@@ -68,9 +68,13 @@
                          ],
     "limitations":  [
                         "Short generation smoke test",
-                        "Decoded text not yet verified",
                         "Generation continued after EOS",
+                        "Reported throughput includes post-EOS tokens",
                         "Upstream engine, not independent Inferion kernels",
                         "Performance not yet measured on sustained workloads"
-                    ]
+                    ],
+    "decoded_answer":  "The capital of France is **Paris**.",
+    "semantic_validation":  true,
+    "eos_handling":  "Generation continued after first EOS",
+    "answer_tokens_before_eos":  8
 }
