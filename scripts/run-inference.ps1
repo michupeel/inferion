@@ -13,6 +13,19 @@ before running inference on the GPU. Original GGUF files are only opened for rea
 Verified CLI (from Strata/engine/src/program/generate.cpp):
   strata generate --pack DIR --tokens "id1,id2,..." [--max-new N] [--max-context N]
                   [--greedy] [--gpu N] [--ple-gguf PATH] [--no-ple]
+                  [--stop-eos] [--eos-ids IDS]
+
+EOS handling:
+  The upstream engine supports --stop-eos which enables early termination when the model
+  emits an end-of-turn token (248044 = <|endoftext|>, 248046 = <|im_end|>). Without this
+  flag, generation runs to --max-new regardless of EOS tokens.
+
+  Two inference modes are supported:
+  - Interactive/streaming mode (default): passes --stop-eos for early termination at EOS
+  - Benchmark mode (-BenchmarkMode): omits --stop-eos for fixed-length generation
+
+  When the engine stops at EOS, the output includes a "DONE" line with finish reason "stop".
+  The script distinguishes between actual engine-stopped generation and post-processing truncation.
 #>
 [CmdletBinding()]
 param(
@@ -35,7 +48,9 @@ param(
 
     [string]$ExecutablePath = "",
 
-    [switch]$DryRun
+    [switch]$DryRun,
+
+    [switch]$BenchmarkMode
 )
 
 Set-StrictMode -Version Latest
@@ -243,6 +258,13 @@ if ($Greedy) {
     $strataArgs += "--greedy"
 }
 
+# EOS handling: interactive/streaming mode uses --stop-eos for early termination.
+# Benchmark mode omits it so generation runs to the fixed --max-new length,
+# ensuring consistent throughput measurements across configurations.
+if (-not $BenchmarkMode) {
+    $strataArgs += "--stop-eos"
+}
+
 Write-Host "Argument vector:"
 foreach ($arg in $strataArgs) {
     Write-Host "  $arg"
@@ -336,6 +358,56 @@ if ($decodeLine) {
     Write-Host ("Decode (fresh tokens): {0} tokens in {1:N1} ms -> {2:N2} tok/s" -f $decodedTokens, $decodeMs, $decodeTps)
 }
 
+# Parse the DONE line emitted by the engine's serve/generate path.
+# Format: DONE <generated> <prompt_tokens> <prompt_ms> <decode_ms> <stop|length|cancel|nonfinite> ...
+# The finish reason tells us whether the engine stopped at EOS ("stop"), hit the length cap ("length"),
+# was cancelled ("cancel"), or encountered a non-finite logit ("nonfinite").
+$doneLine = $output | Where-Object { $_ -match "^DONE\s+" }
+$finishReason = $null
+$engineGeneratedTokens = $null
+if ($doneLine) {
+    $doneMatch = [regex]::Match($doneLine, "^DONE\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d.]+)\s+(\w+)")
+    if ($doneMatch.Success) {
+        $engineGeneratedTokens = [int]$doneMatch.Groups[1].Value
+        $finishReason = $doneMatch.Groups[5].Value
+        Write-Host ("Engine finish reason: {0} (generated {1} tokens)" -f $finishReason, $engineGeneratedTokens)
+    }
+}
+
+# Parse individual token lines (T <id>) emitted by the engine during generation.
+$tokenLines = $output | Where-Object { $_ -match "^T\s+(\d+)$" }
+$outputTokenIds = @()
+foreach ($line in $tokenLines) {
+    $m = [regex]::Match($line, "^T\s+(\d+)$")
+    if ($m.Success) { $outputTokenIds += [int]$m.Groups[1].Value }
+}
+
+# Detect EOS tokens in the output (248044 = <|endoftext|>, 248046 = <|im_end|>)
+$eosIds = @(248044, 248046)
+$firstEosIndex = -1
+for ($i = 0; $i -lt $outputTokenIds.Count; $i++) {
+    if ($outputTokenIds[$i] -in $eosIds) {
+        $firstEosIndex = $i
+        break
+    }
+}
+
+if ($firstEosIndex -ge 0) {
+    Write-Host ("EOS token detected at output position {0} (token id {1})" -f $firstEosIndex, $outputTokenIds[$firstEosIndex])
+    if ($finishReason -eq "stop") {
+        Write-Host "Engine stopped early at EOS -- generation terminated by the engine, not truncated." -ForegroundColor Green
+    } elseif ($BenchmarkMode) {
+        Write-Host "EOS token present but benchmark mode ran to full length (fixed-length generation)." -ForegroundColor Yellow
+    } else {
+        Write-Host "WARNING: EOS token found but engine did not report stop. Check --stop-eos flag." -ForegroundColor Red
+    }
+} else {
+    Write-Host "No EOS token in output. Generation completed at length cap or other finish reason."
+}
+
+# Compute actual tokens before first EOS (for post-processing analysis)
+$tokensBeforeEos = if ($firstEosIndex -ge 0) { $firstEosIndex } else { $outputTokenIds.Count }
+
 # ============================================================================
 # Step 14: Decode output tokens
 # ============================================================================
@@ -351,23 +423,38 @@ Write-Host "Raw engine output saved to: $outputFile"
 # ============================================================================
 Write-Section "Step 15: Save Results"
 
+$gitRevision = ""
+try { $gitRevision = (git -C $repoRoot rev-parse HEAD 2>$null).Trim() } catch {}
+$upstreamRevision = ""
+try { $upstreamRevision = (git -C (Join-Path $repoRoot "Strata") rev-parse HEAD 2>$null).Trim() } catch {}
+
 $results = [pscustomobject]@{
-    Timestamp       = (Get-Date).ToString("o")
-    ModelPath       = $ModelPath
-    ArtifactId      = $manifest.id
-    ExecutablePath  = $strataExe
-    DurationSeconds = [math]::Round($duration, 2)
-    EngineExitCode  = $engineExitCode
-    PrefillTokens   = if ($prefillLine) { $prefillTokens } else { $null }
-    PrefillMs       = if ($prefillLine) { $prefillMs } else { $null }
-    PrefillTps      = if ($prefillLine) { $prefillTps } else { $null }
-    DecodeTokens    = if ($decodeLine) { $decodedTokens } else { $null }
-    DecodeMs        = if ($decodeLine) { $decodeMs } else { $null }
-    DecodeTps       = if ($decodeLine) { $decodeTps } else { $null }
+    Timestamp          = (Get-Date).ToString("o")
+    ModelPath          = $ModelPath
+    ArtifactId         = $manifest.id
+    ExecutablePath     = $strataExe
+    DurationSeconds    = [math]::Round($duration, 2)
+    EngineExitCode     = $engineExitCode
+    BenchmarkMode      = [bool]$BenchmarkMode
+    PrefillTokens      = if ($prefillLine) { $prefillTokens } else { $null }
+    PrefillMs          = if ($prefillLine) { $prefillMs } else { $null }
+    PrefillTps         = if ($prefillLine) { $prefillTps } else { $null }
+    DecodeTokens       = if ($decodeLine) { $decodedTokens } else { $null }
+    DecodeMs           = if ($decodeLine) { $decodeMs } else { $null }
+    DecodeTps          = if ($decodeLine) { $decodeTps } else { $null }
+    FinishReason       = $finishReason
+    EngineGenerated    = $engineGeneratedTokens
+    OutputTokenCount   = $outputTokenIds.Count
+    TokensBeforeEos    = $tokensBeforeEos
+    FirstEosIndex      = if ($firstEosIndex -ge 0) { $firstEosIndex } else { $null }
+    OutputTokenIds     = $outputTokenIds
+    EngineArguments    = $strataArgs
+    GitRevision        = $gitRevision
+    UpstreamRevision   = $upstreamRevision
 }
 
 $resultsFile = Join-Path $repoRoot "inference-results.json"
-$results | ConvertTo-Json -Depth 3 | Out-File -FilePath $resultsFile -Encoding utf8
+$results | ConvertTo-Json -Depth 4 | Out-File -FilePath $resultsFile -Encoding utf8
 Write-Host "Results saved to: $resultsFile"
 
 # ============================================================================
