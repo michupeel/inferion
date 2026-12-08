@@ -1,0 +1,42 @@
+{
+  "$schema_note": "SM86 ablation experiment definitions for Phase 5B. Consumed by scripts/profiling/run-ablation.ps1. Off-values follow the engine convention: a user-set value is never overridden by the SM86 defaults table (Strata engine/src/core/nv_defaults.cpp). Reference configuration: archived run mtp-spec3-no-suffix-2026-12-08T12-55-10 (MTP IQ4_NL, --spec 3, --suffix-draft 0, greedy, 513 prompt / 8192 generated / 16384 context).",
+  "reference": {
+    "log": "build-recovery/long-coding/mtp-spec3-no-suffix-2026-12-08T12-55-10.log",
+    "decode_tps": 246.89,
+    "wait_for_rings_ms_per_round": 7.871,
+    "pool_ms_per_round": 0.266,
+    "mtp_drafting_ms_per_round": 1.724,
+    "tokens_per_round": 2.65
+  },
+  "rules": {
+    "one_switch_per_run": true,
+    "repetitions": 2,
+    "interleave_ab": true,
+    "record_token_identity": true,
+    "preflight_required": true
+  },
+  "experiments": [
+    {"id": "T1-gu-swiglu-off", "tier": 1, "env": {"STRATA_GU_SWIGLU": "0"}, "expect": "decode regression if fusion is active; token identity may change (rounding-level)"},
+    {"id": "T1-exp-mode-0", "tier": 1, "env": {"STRATA_EXP_MODE": "0"}, "expect": "mode-8 grouped expert layout disabled; large expected change"},
+    {"id": "T1-side-mixer-0", "tier": 1, "env": {"STRATA_SIDE_MIXER": "0"}, "expect": "window graph branches removed; bit-exact per upstream notes"},
+    {"id": "T1-qfuse-off", "tier": 1, "env": {"STRATA_QFUSE": "0"}, "expect": "q4_lite keeps self-commit; record token identity"},
+    {"id": "T1-small-unr-0", "tier": 1, "env": {"STRATA_SMALL_UNR": "0"}, "expect": "router/GDN constant-trip loops off"},
+    {"id": "T1-lfuse-off", "tier": 1, "env": {"STRATA_LFUSE": "0"}, "expect": "fused combine/kv-append off; n>1 q4_opt path affected"},
+    {"id": "T1-b6-mmvq-rows-off", "tier": 1, "env": {"STRATA_B6_MMVQ_ROWS": "0"}, "expect": "dense multi-column layout off"},
+    {"id": "T1-q80-rows1-off", "tier": 1, "env": {"STRATA_Q80_ROWS1": "0"}, "expect": "one-row Q8_0 dense kernel off"},
+    {"id": "T2-attn-daily-off", "tier": 2, "env": {"STRATA_ATTN_DAILY": "0"}, "expect": "Daily decode attention off for QSA layers"},
+    {"id": "T2-qsa-rows-off", "tier": 2, "env": {"STRATA_QSA_ROWS": "0"}, "expect": "register-resident block_scores off"},
+    {"id": "T2-gr-up75-off", "tier": 2, "env": {"STRATA_GR_UP75": "0"}, "expect": "HC up-projection hoisting off"},
+    {"id": "T2-verify-device-hits-off", "tier": 2, "env": {"STRATA_VERIFY_DEVICE_HITS": "0"}, "expect": "pcie_frac returns to default; large expected regression (keep-control)"},
+    {"id": "T2-adapt-lag-1", "tier": 2, "env": {"STRATA_ADAPT_LAG": "1"}, "expect": "tier copies not lagged; determinism changes - compare token sequences"},
+    {"id": "T3-dequant-side-off", "tier": 3, "env": {"STRATA_DEQUANT_SIDE": "0"}, "expect": "prefill-path control; decode tok/s should be unchanged"},
+    {"id": "T3-ple-compact-off", "tier": 3, "env": {"STRATA_PLE_COMPACT": "0"}, "expect": "PLE device dequant off; small decode effect expected"},
+    {"id": "T3-ple-copy-stream-off", "tier": 3, "env": {"STRATA_PLE_COPY_STREAM": "0"}, "expect": "PLE copy stream merged; small effect expected"},
+    {"id": "T3-hc-upmix-off", "tier": 3, "env": {"STRATA_HC_UPMIX": "0"}, "expect": "prefill-only fusion; decode must be unchanged (positive control)"},
+    {"id": "T3-prefill-cpu-share-nt-off", "tier": 3, "env": {"STRATA_PREFILL_CPU_SHARE_NT": "0"}, "expect": "prefill-only policy; decode must be unchanged (positive control)"},
+    {"id": "T3-cpu-iq-exact1-off", "tier": 3, "env": {"STRATA_CPU_IQ_ALL_EXACT1": "0"}, "expect": "CPU IQ expert kernel selection; rarely hit at 9622-slot residency"},
+    {"id": "G2-fused-expert-group-off", "tier": "group", "env": {"STRATA_GU_SWIGLU": "0", "STRATA_LFUSE": "0", "STRATA_EXP_MODE": "0"}, "expect": "round-2 group: fused expert stack off together"},
+    {"id": "G2-window-branch-group-off", "tier": "group", "env": {"STRATA_SIDE_MIXER": "0", "STRATA_QSA_ROWS": "0", "STRATA_ATTN_DAILY": "0"}, "expect": "round-2 group: window branch/attention stack off together"},
+    {"id": "CTRL-sm86-perf-off", "tier": "control", "env": {"STRATA_SM86_PERF": "0"}, "expect": "all 19 switches off; bounds total stack contribution on this hardware"}
+  ]
+}
