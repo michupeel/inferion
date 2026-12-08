@@ -16,8 +16,10 @@ Engine output format (verified from actual logs):
 
 from __future__ import annotations
 
+import argparse
+import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Iterable, List, Optional, Sequence, Tuple
 
@@ -420,4 +422,82 @@ def compute_summary(result: BenchmarkResult) -> dict:
         summary["mtp_vram_mib"] = result.mtp_vram_mib
     if result.finish_reason:
         summary["finish_reason"] = result.finish_reason
+    if result.finish_reason:
+        summary["finish_reason"] = result.finish_reason
     return summary
+
+
+def main() -> int:
+    """Command-line interface used by the PowerShell inference and benchmark scripts.
+
+    Emits one JSON object on stdout so callers consume a single canonical parser instead of
+    duplicating regex logic. The exit code is nonzero when validation found problems, which
+    lets a caller propagate failure without re-implementing the checks.
+    """
+    parser = argparse.ArgumentParser(
+        description="Parse Strata engine output and emit structured JSON"
+    )
+    parser.add_argument("log", help="Path to an engine log file")
+    parser.add_argument(
+        "--expected-tokens",
+        type=int,
+        default=None,
+        help="Requested generation limit; used to detect truncation",
+    )
+    parser.add_argument(
+        "--engine-exit-code",
+        type=int,
+        default=None,
+        help="Exit code reported by the engine process",
+    )
+    args = parser.parse_args()
+
+    try:
+        result = parse_engine_output(args.log)
+    except (OSError, EngineLogDecodeError) as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}))
+        return 2
+
+    report = validate_result(
+        result,
+        expected_tokens=args.expected_tokens,
+        engine_exit_code=args.engine_exit_code,
+    )
+
+    payload = {
+        "ok": report.ok,
+        "issues": [asdict(issue) for issue in report.issues],
+        "summary": compute_summary(result),
+        "detail": {
+            "prefill_tokens": result.prefill_tokens,
+            "prefill_ms": result.prefill_ms,
+            "prefill_tps": result.prefill_tps,
+            "ttft_ms": result.ttft_ms,
+            "generated_tokens": result.generated_tokens,
+            "decode_ms": result.decode_ms,
+            "decode_tps": result.decode_tps,
+            "speculation_rounds": result.speculation_rounds,
+            "speculation_window": result.speculation_window,
+            "drafts_accepted": result.drafts_accepted,
+            "drafts_proposed": result.drafts_proposed,
+            "draft_acceptance_rate": result.draft_acceptance_rate,
+            "tokens_per_round": result.tokens_per_round,
+            "suffix_windows": result.suffix_windows,
+            "suffix_accepted": result.suffix_accepted,
+            "suffix_proposed": result.suffix_proposed,
+            "mtp_active": result.mtp_active,
+            "mtp_fallback_detected": result.mtp_fallback_detected,
+            "mtp_drafting_ms_per_round": result.mtp_drafting_ms_per_round,
+            "mtp_vram_mib": result.mtp_vram_mib,
+            "finish_reason": result.finish_reason,
+            "engine_generated_reported": result.engine_generated_reported,
+            "output_token_count": len(result.output_token_ids),
+            "first_eos_index": detect_eos(result.output_token_ids),
+        },
+    }
+    print(json.dumps(payload))
+    return 0 if report.ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

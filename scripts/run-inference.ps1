@@ -339,61 +339,102 @@ Write-Host "Engine completed successfully (exit code 0)."
 # ============================================================================
 Write-Section "Step 13: Parse Performance Metrics"
 
-$prefillLine = $output | Where-Object { $_ -match "^prefill\s+(\d+)\s+tokens in ([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s" }
-$decodeLine = $output | Where-Object { $_ -match "^decode\s+(\d+)\s+tokens in ([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s" }
+# Delegate to the shared Python parser so inference and benchmark runs use one canonical
+# implementation. The previous inline version anchored patterns with ^, which cannot read
+# indented engine output or UTF-16 logs produced by PowerShell redirection.
+$parserScript = Join-Path $repoRoot "scripts\parse_engine_log.py"
+$logForParser = Join-Path $repoRoot $OutputLog
+$output | Out-File -FilePath $logForParser -Encoding utf8
 
-if ($prefillLine) {
-    $prefillMatch = [regex]::Match($prefillLine, "^prefill\s+(\d+)\s+tokens in ([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s")
-    $prefillTokens = [int]$prefillMatch.Groups[1].Value
-    $prefillMs = [double]$prefillMatch.Groups[2].Value
-    $prefillTps = [double]$prefillMatch.Groups[3].Value
-    Write-Host ("Prefill: {0} tokens in {1:N1} ms -> {2:N2} tok/s" -f $prefillTokens, $prefillMs, $prefillTps)
+$parserArgs = @($parserScript, $logForParser)
+if ($BenchmarkMode -and $MaxTokens) { $parserArgs += @("--expected-tokens", "$MaxTokens") }
+$parserArgs += @("--engine-exit-code", "$engineExitCode")
+
+$parsedJson = & python @parserArgs 2>&1
+$parseExit = $LASTEXITCODE
+$sharedMetrics = $null
+if ($parseExit -le 1) {
+    try { $sharedMetrics = $parsedJson | ConvertFrom-Json } catch { $sharedMetrics = $null }
 }
 
-if ($decodeLine) {
-    $decodeMatch = [regex]::Match($decodeLine, "^decode\s+(\d+)\s+tokens in ([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s")
-    $decodedTokens = [int]$decodeMatch.Groups[1].Value
-    $decodeMs = [double]$decodeMatch.Groups[2].Value
-    $decodeTps = [double]$decodeMatch.Groups[3].Value
-    Write-Host ("Decode (fresh tokens): {0} tokens in {1:N1} ms -> {2:N2} tok/s" -f $decodedTokens, $decodeMs, $decodeTps)
+if (-not $sharedMetrics) {
+    Write-Host "WARNING: shared parser unavailable (exit $parseExit); falling back to inline parsing." -ForegroundColor Yellow
+    Write-Host "  Detail: $($parsedJson -join ' ')" -ForegroundColor Yellow
 }
 
-# Parse the DONE line emitted by the engine's serve/generate path.
-# Format: DONE <generated> <prompt_tokens> <prompt_ms> <decode_ms> <stop|length|cancel|nonfinite> ...
-# The finish reason tells us whether the engine stopped at EOS ("stop"), hit the length cap ("length"),
-# was cancelled ("cancel"), or encountered a non-finite logit ("nonfinite").
-$doneLine = $output | Where-Object { $_ -match "^DONE\s+" }
-$finishReason = $null
-$engineGeneratedTokens = $null
-if ($doneLine) {
-    $doneMatch = [regex]::Match($doneLine, "^DONE\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d.]+)\s+(\w+)")
-    if ($doneMatch.Success) {
-        $engineGeneratedTokens = [int]$doneMatch.Groups[1].Value
-        $finishReason = $doneMatch.Groups[5].Value
-        Write-Host ("Engine finish reason: {0} (generated {1} tokens)" -f $finishReason, $engineGeneratedTokens)
+$prefillTokens = $null; $prefillMs = $null; $prefillTps = $null
+$decodedTokens = $null; $decodeMs = $null; $decodeTps = $null
+$finishReason = $null; $engineGeneratedTokens = $null
+$outputTokenIds = @(); $firstEosIndex = -1
+
+if ($sharedMetrics) {
+    $d = $sharedMetrics.detail
+    if ($d.prefill_tokens) { $prefillTokens = [int]$d.prefill_tokens }
+    if ($d.prefill_ms)     { $prefillMs = [double]$d.prefill_ms }
+    if ($d.prefill_tps)    { $prefillTps = [double]$d.prefill_tps }
+    if ($d.generated_tokens) { $decodedTokens = [int]$d.generated_tokens }
+    if ($d.decode_ms)      { $decodeMs = [double]$d.decode_ms }
+    if ($d.decode_tps)     { $decodeTps = [double]$d.decode_tps }
+    if ($d.finish_reason)  { $finishReason = $d.finish_reason }
+    if ($null -ne $d.engine_generated_reported) { $engineGeneratedTokens = [int]$d.engine_generated_reported }
+    $firstEosIndex = [int]$d.first_eos_index
+
+    # Report every validation issue so silent fallbacks and truncation stay visible.
+    foreach ($issue in $sharedMetrics.issues) {
+        Write-Host ("  PARSE ISSUE [{0}]: {1}" -f $issue.code, $issue.message) -ForegroundColor Yellow
+    }
+} else {
+    # Inline fallback retained only for the case where Python is unavailable.
+    $prefillLine = $output | Where-Object { $_ -match "prefill\s+(\d+)\s+tokens in\s+([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s" }
+    $decodeLine = $output | Where-Object { $_ -match "decode\s+(\d+)\s+tokens in\s+([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s" }
+    if ($prefillLine) {
+        $pm = [regex]::Match($prefillLine, "prefill\s+(\d+)\s+tokens in\s+([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s")
+        $prefillTokens = [int]$pm.Groups[1].Value; $prefillMs = [double]$pm.Groups[2].Value; $prefillTps = [double]$pm.Groups[3].Value
+    }
+    if ($decodeLine) {
+        $dm = [regex]::Match($decodeLine, "decode\s+(\d+)\s+tokens in\s+([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s")
+        $decodedTokens = [int]$dm.Groups[1].Value; $decodeMs = [double]$dm.Groups[2].Value; $decodeTps = [double]$dm.Groups[3].Value
+    }
+    $doneLine = $output | Where-Object { $_ -match "\bDONE\s+" }
+    if ($doneLine) {
+        $dn = [regex]::Match($doneLine, "DONE\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d.]+)\s+(\w+)")
+        if ($dn.Success) {
+            $engineGeneratedTokens = [int]$dn.Groups[1].Value
+            $finishReason = $dn.Groups[5].Value
+        }
     }
 }
 
-# Parse individual token lines (T <id>) emitted by the engine during generation.
-$tokenLines = $output | Where-Object { $_ -match "^T\s+(\d+)$" }
-$outputTokenIds = @()
-foreach ($line in $tokenLines) {
-    $m = [regex]::Match($line, "^T\s+(\d+)$")
-    if ($m.Success) { $outputTokenIds += [int]$m.Groups[1].Value }
+if ($prefillTokens) {
+    Write-Host ("Prefill: {0} tokens in {1:N1} ms -> {2:N2} tok/s" -f $prefillTokens, $prefillMs, $prefillTps)
+}
+if ($decodedTokens) {
+    Write-Host ("Decode (fresh tokens): {0} tokens in {1:N1} ms -> {2:N2} tok/s" -f $decodedTokens, $decodeMs, $decodeTps)
+}
+if ($finishReason) {
+    Write-Host ("Engine finish reason: {0} (generated {1} tokens)" -f $finishReason, $engineGeneratedTokens)
+}
+
+# The shared parser reads the standalone "output :" token line. Engine runs that emit the
+# server-style "T <id>" protocol lines are handled here so token counts stay correct.
+if (-not $sharedMetrics) {
+    $tokenLines = $output | Where-Object { $_ -match "^T\s+(\d+)$" }
+    foreach ($line in $tokenLines) {
+        $tm = [regex]::Match($line, "^T\s+(\d+)$")
+        if ($tm.Success) { $outputTokenIds += [int]$tm.Groups[1].Value }
+    }
 }
 
 # Detect EOS tokens in the output (248044 = <|endoftext|>, 248046 = <|im_end|>)
-$eosIds = @(248044, 248046)
-$firstEosIndex = -1
-for ($i = 0; $i -lt $outputTokenIds.Count; $i++) {
-    if ($outputTokenIds[$i] -in $eosIds) {
-        $firstEosIndex = $i
-        break
+if ($firstEosIndex -lt 0 -and $outputTokenIds.Count -gt 0) {
+    $eosIds = @(248044, 248046)
+    for ($i = 0; $i -lt $outputTokenIds.Count; $i++) {
+        if ($outputTokenIds[$i] -in $eosIds) { $firstEosIndex = $i; break }
     }
 }
 
 if ($firstEosIndex -ge 0) {
-    Write-Host ("EOS token detected at output position {0} (token id {1})" -f $firstEosIndex, $outputTokenIds[$firstEosIndex])
+    Write-Host ("EOS token detected at output position {0}" -f $firstEosIndex)
     if ($finishReason -eq "stop") {
         Write-Host "Engine stopped early at EOS -- generation terminated by the engine, not truncated." -ForegroundColor Green
     } elseif ($BenchmarkMode) {
@@ -436,12 +477,12 @@ $results = [pscustomobject]@{
     DurationSeconds    = [math]::Round($duration, 2)
     EngineExitCode     = $engineExitCode
     BenchmarkMode      = [bool]$BenchmarkMode
-    PrefillTokens      = if ($prefillLine) { $prefillTokens } else { $null }
-    PrefillMs          = if ($prefillLine) { $prefillMs } else { $null }
-    PrefillTps         = if ($prefillLine) { $prefillTps } else { $null }
-    DecodeTokens       = if ($decodeLine) { $decodedTokens } else { $null }
-    DecodeMs           = if ($decodeLine) { $decodeMs } else { $null }
-    DecodeTps          = if ($decodeLine) { $decodeTps } else { $null }
+    PrefillTokens      = $prefillTokens
+    PrefillMs          = $prefillMs
+    PrefillTps         = $prefillTps
+    DecodeTokens       = $decodedTokens
+    DecodeMs           = $decodeMs
+    DecodeTps          = $decodeTps
     FinishReason       = $finishReason
     EngineGenerated    = $engineGeneratedTokens
     OutputTokenCount   = $outputTokenIds.Count

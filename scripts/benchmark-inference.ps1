@@ -66,37 +66,49 @@ function Get-HostMemGiB {
 }
 
 function Parse-EngineMetrics([string[]]$Lines) {
-    $m = @{}
-    foreach ($line in $Lines) {
-        if ($line -match "^prefill\s+(\d+)\s+tokens in ([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s") {
-            $m.PrefillTokens=[int]$Matches[1]; $m.PrefillMs=[double]$Matches[2]; $m.PrefillTps=[double]$Matches[3]
+    # Delegate to the shared Python parser so inference and benchmark runs use one
+    # canonical implementation instead of divergent inline regexes. The previous inline
+    # version anchored patterns with ^ and could not read indented engine output or
+    # UTF-16 logs produced by PowerShell redirection.
+    $tmp = [System.IO.Path]::GetTempFileName()
+    try {
+        [System.IO.File]::WriteAllLines($tmp, $Lines)
+        $parser = Join-Path $repoRoot "scripts\parse_engine_log.py"
+        $json = & python @($parser, $tmp) 2>&1
+        if ($LASTEXITCODE -gt 1) {
+            Write-Host "  WARNING: shared parser failed (exit $LASTEXITCODE): $json" -ForegroundColor Yellow
+            return @{}
         }
-        if ($line -match "^decode\s+(\d+)\s+tokens in ([\d.]+)\s+ms\s+->\s+([\d.]+)\s+tok/s") {
-            $m.DecodeTokens=[int]$Matches[1]; $m.DecodeMs=[double]$Matches[2]; $m.DecodeTps=[double]$Matches[3]
+        $parsed = $json | ConvertFrom-Json
+
+        $m = @{}
+        if ($parsed.detail) {
+            $d = $parsed.detail
+            if ($d.prefill_tokens) { $m.PrefillTokens = [int]$d.prefill_tokens }
+            if ($d.prefill_ms)     { $m.PrefillMs = [double]$d.prefill_ms }
+            if ($d.prefill_tps)    { $m.PrefillTps = [double]$d.prefill_tps }
+            if ($d.generated_tokens) { $m.DecodeTokens = [int]$d.generated_tokens }
+            if ($d.decode_ms)      { $m.DecodeMs = [double]$d.decode_ms }
+            if ($d.decode_tps)     { $m.DecodeTps = [double]$d.decode_tps }
+            if ($d.finish_reason)  { $m.FinishReason = $d.finish_reason }
+            if ($null -ne $d.engine_generated_reported) { $m.EngineGenerated = [int]$d.engine_generated_reported }
+            if ($d.draft_acceptance_rate) { $m.DraftAcceptance = [double]$d.draft_acceptance_rate }
+            if ($d.mtp_active)     { $m.MtpActive = $true }
+            if ($d.mtp_fallback_detected) { $m.MtpFallback = $true }
+            $m.OutputTokenCount = [int]$d.output_token_count
+            $m.FirstEosIndex = [int]$d.first_eos_index
         }
-        if ($line -match "^DONE\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d.]+)\s+(\w+)") {
-            $m.EngineGenerated=[int]$Matches[1]; $m.PromptTokensEngine=[int]$Matches[2]
-            $m.PromptMs=[double]$Matches[3]; $m.DecodeMsDone=[double]$Matches[4]; $m.FinishReason=$Matches[5]
+
+        # Surface every validation issue so a silent fallback or truncation is visible.
+        if ($parsed.issues) {
+            foreach ($issue in $parsed.issues) {
+                Write-Host "  PARSE ISSUE [$($issue.code)]: $($issue.message)" -ForegroundColor Yellow
+            }
         }
-        if ($line -match "^T\s+(\d+)$") {
-            if (-not $m.OutputTokenIds) { $m.OutputTokenIds = @() }
-            $m.OutputTokenIds += [int]$Matches[1]
-        }
-        if ($line -match "expert.cache.*?(\d+)\s*/\s*(\d+)") {
-            $m.ExpertCacheSlots=[int]$Matches[1]; $m.TotalExpertPairs=[int]$Matches[2]
-        }
-        if ($line -match "acceptance\s+([\d.]+)") { $m.DraftAcceptance=[double]$Matches[1] }
+        return $m
+    } finally {
+        Remove-Item $tmp -ErrorAction SilentlyContinue
     }
-    $eosIds = @(248044, 248046)
-    $firstEos = -1
-    if ($m.OutputTokenIds) {
-        for ($i=0; $i -lt $m.OutputTokenIds.Count; $i++) {
-            if ($m.OutputTokenIds[$i] -in $eosIds) { $firstEos=$i; break }
-        }
-    }
-    $m.FirstEosIndex = $firstEos
-    $m.OutputTokenCount = if ($m.OutputTokenIds) { $m.OutputTokenIds.Count } else { 0 }
-    return $m
 }
 # ============================================================================
 # Step 1: Resolve configuration and paths
