@@ -80,3 +80,17 @@ __pycache__/
 
 # OS
 Desktop.ini
+
+# Local profiling artifacts (retain sanitized research summaries)
+/benchmarks/results/profiling/**/engine.log
+/benchmarks/results/profiling/**/engine.stdout.log
+/benchmarks/results/profiling/**/engine.stderr.log
+/benchmarks/results/profiling/**/profiler.log
+/benchmarks/results/profiling/**/engine-metrics.json
+/benchmarks/results/profiling/**/run-metadata.json
+/benchmarks/results/profiling/**/*.nsys-rep
+/benchmarks/results/profiling/**/*.ncu-rep
+/benchmarks/results/profiling/**/*.sqlite
+/benchmarks/results/profiling/**/*.sqlite-*
+/benchmarks/results/profiling/**/*.qdstrm
+/benchmarks/results/profiling/tool-manifest.json
