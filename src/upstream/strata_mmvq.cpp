@@ -52,16 +52,23 @@ StrataMmvqKernel enqueue_strata_mmvq(const StrataMmvqPlan& plan, const void* wei
     if (!stream) throw std::invalid_argument("Strata MMVQ requires an explicit CUDA stream");
 
     const int type = plan.ggml_type, reduction = plan.reduction, rows = plan.rows, tokens = plan.tokens;
-    const bool use_il = (tokens == 1 || interleaved_scratch) && native_mmvq_il_supported(type, tokens, rows);
-    if (use_il && tokens > 1) {
-        native_quantize_q8_1_il(activations, q8_scratch, interleaved_scratch, reduction, tokens, stream);
-    } else {
-        native_quantize_q8_1(activations, q8_scratch, reduction, tokens, stream);
-    }
+    
+    // Check if interleaved quantization supports this width (T2-T4 only per upstream constraint)
+    // For T=1 or T>4, fallback to native MMVQ which supports all widths T1-T8
+    const bool il_quant_supported = (tokens >= 2 && tokens <= 4);
+    const bool use_il = il_quant_supported && 
+                        interleaved_scratch != nullptr &&
+                        native_mmvq_il_supported(type, tokens, rows);
+    
     if (use_il) {
+        // Interleaved path: quantize and run interleaved MMVQ kernel
+        native_quantize_q8_1_il(activations, q8_scratch, interleaved_scratch, reduction, tokens, stream);
         native_mmvq_il(type, weights, q8_scratch, interleaved_scratch, output, reduction, rows, tokens, stream);
         return StrataMmvqKernel::interleaved;
     }
+    
+    // Native path: supports T1-T8 for all formats
+    native_quantize_q8_1(activations, q8_scratch, reduction, tokens, stream);
     native_mmvq(type, weights, q8_scratch, output, reduction, rows, tokens, stream);
     return StrataMmvqKernel::native;
 }
