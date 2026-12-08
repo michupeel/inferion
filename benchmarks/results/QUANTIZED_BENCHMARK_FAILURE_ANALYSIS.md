@@ -1,8 +1,8 @@
 # Quantized Benchmark Failure Investigation Report
 
-**Date**: 2026-12-06  
-**Commit**: 8fca21ab1e5e02b8e54e2143c51500af7a296317  
-**GPU**: NVIDIA GeForce RTX 3090 (SM86)  
+**Date**: 2026-12-06
+**Commit**: 8fca21ab1e5e02b8e54e2143c51500af7a296317
+**GPU**: NVIDIA GeForce RTX 3090 (SM86)
 **Result**: 1/60 tests passed, 59 failed
 
 ---

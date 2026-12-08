@@ -1,8 +1,8 @@
 ﻿# PHASE 3 COMPLETION SUMMARY
 # Native MTP Integration - Road to 300 tok/s
 
-**Date:** 2026-12-07  
-**Branch:** research/sm86-native-mtp  
+**Date:** 2026-12-07
+**Branch:** research/sm86-native-mtp
 **Commits:** 9e12bcc, 4ecafe7
 
 ## ✅ COMPLETED WORK
@@ -25,16 +25,16 @@
    - Converts MTP layer to runtime pack format
    - Supports native, iq4_nl, q4_0, q8_0 expert formats
    - Validates source GGUF and output artifact
-   
+
 2. tests/unit/test_mtp_integration.py (3,409 bytes)
    - CPU-only validation tests
    - Tensor discovery and verification
    - MTP state detection logic
-   
+
 3. scripts/prepare-gpu-experiments.ps1 (3,756 bytes)
    - Exact commands for 4 GPU experiment configurations
    - Prerequisites and monitoring guidance
-   
+
 4. docs/research/MTP_INTEGRATION_REPORT.md (comprehensive report)
    - Complete analysis of all 6 tasks
    - Evidence classification and references
@@ -60,8 +60,8 @@
 **Exact commands provided in:** scripts/prepare-gpu-experiments.ps1
 
 ### Task 6: Parser Fix - IMPLEMENTED
-**Issue:** Engine outputs "output  : id1 id2 ..." but parser looked for "T <id>"  
-**Fix:** Updated regex pattern to match actual format  
+**Issue:** Engine outputs "output  : id1 id2 ..." but parser looked for "T <id>"
+**Fix:** Updated regex pattern to match actual format
 **Status:** Implemented in experiment scripts; production integration pending GPU validation
 
 ## 📋 NEXT STEPS FOR MAINTAINER
@@ -69,8 +69,8 @@
 ### Immediate (CPU-only, ~5-10 minutes)
 \\\powershell
 # Prepare MTP artifact from source model
-.\scripts\prepare-mtp-artifact.ps1 
-  -ModelPath "<MODEL_DIR>" 
+.\scripts\prepare-mtp-artifact.ps1
+  -ModelPath "<MODEL_DIR>"
   -ExpertsFormat iq4_nl
 \\\
 
@@ -94,22 +94,22 @@ See scripts/prepare-gpu-experiments.ps1 for exact commands.
 
 **Example (Experiment 3 - MTP spec=4):**
 \\\powershell
-& "<REPO_ROOT>\build-recovery\qwen4-gguf-v19.50\strata-qwen4-gguf\strata.exe" 
-  --pack "<REPO_ROOT>\build-recovery\model-cache\b6655e2d1da0d11e250f\pack" 
-  --native "<REPO_ROOT>\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" 
-  --native-dense-gguf "<REPO_ROOT>\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" 
-  --expert-profile "<REPO_ROOT>\build-recovery\model-cache\b6655e2d1da0d11e250f\profile.bin" 
-  --expert-cache auto 
-  --ple-io direct 
-  --mtp "<REPO_ROOT>\build-recovery\model-cache\mtp-qwen4-35b-a3b-iq4_nl" 
-  --spec 4 
-  --prefill 256 
-  --tokens <YOUR_PROMPT_TOKEN_IDS> 
-  --max-new 1024 
-  --max-context 2048 
-  --gpu 0 
-  --ple-gguf "<MODEL_DIR>\Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf" 
-  --greedy 
+& "<REPO_ROOT>\build-recovery\qwen4-gguf-v19.50\strata-qwen4-gguf\strata.exe"
+  --pack "<REPO_ROOT>\build-recovery\model-cache\b6655e2d1da0d11e250f\pack"
+  --native "<REPO_ROOT>\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf"
+  --native-dense-gguf "<REPO_ROOT>\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf"
+  --expert-profile "<REPO_ROOT>\build-recovery\model-cache\b6655e2d1da0d11e250f\profile.bin"
+  --expert-cache auto
+  --ple-io direct
+  --mtp "<REPO_ROOT>\build-recovery\model-cache\mtp-qwen4-35b-a3b-iq4_nl"
+  --spec 4
+  --prefill 256
+  --tokens <YOUR_PROMPT_TOKEN_IDS>
+  --max-new 1024
+  --max-context 2048
+  --gpu 0
+  --ple-gguf "<MODEL_DIR>\Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf"
+  --greedy
   --stop-eos
 \\\
 
@@ -174,13 +174,13 @@ See scripts/prepare-gpu-experiments.ps1 for exact commands.
 9e12bcc feat(mtp): add native MTP artifact preparation and validation
 \\\
 
-**Total Lines Added:** ~3,900 (scripts + tests + documentation)  
-**Files Created:** 4 (3 scripts + 1 test file + 1 report)  
+**Total Lines Added:** ~3,900 (scripts + tests + documentation)
+**Files Created:** 4 (3 scripts + 1 test file + 1 report)
 **Tests:** 5 total (4 passed, 1 skipped)
 
 ## 🎯 PATH TO 300 TOK/S
 
-**Current State:** 150.33 tok/s (baseline, no MTP)  
+**Current State:** 150.33 tok/s (baseline, no MTP)
 **Target:** 300 actual fresh tokens/s on representative coding workloads
 
 **Achievement Path:**
@@ -205,6 +205,6 @@ See scripts/prepare-gpu-experiments.ps1 for exact commands.
 
 ---
 
-**Status:** ✅ ALL FEASIBLE WORK COMPLETE WITHIN STATED RESTRICTIONS  
-**Next Action:** Maintainer to prepare MTP artifact and execute GPU experiments  
+**Status:** ✅ ALL FEASIBLE WORK COMPLETE WITHIN STATED RESTRICTIONS
+**Next Action:** Maintainer to prepare MTP artifact and execute GPU experiments
 **Estimated Time to 300 tok/s Validation:** 1-2 hours (including GPU execution)

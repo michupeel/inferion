@@ -51,23 +51,23 @@ MeasurementStats compute_stats(const std::vector<double>& measurements) {
     std::sort(sorted.begin(), sorted.end());
 
     size_t n = sorted.size();
-    
+
     // Min and max
     stats.min_val = sorted.front();
     stats.max_val = sorted.back();
-    
+
     // Median (50th percentile)
     if (n % 2 == 0) {
         stats.median = (sorted[n/2 - 1] + sorted[n/2]) / 2.0;
     } else {
         stats.median = sorted[n/2];
     }
-    
+
     // P95 (95th percentile)
     size_t p95_idx = static_cast<size_t>(std::ceil(0.95 * n)) - 1;
     if (p95_idx >= n) p95_idx = n - 1;
     stats.p95 = sorted[p95_idx];
-    
+
     // Standard deviation
     double mean = std::accumulate(sorted.begin(), sorted.end(), 0.0) / n;
     double sq_sum = 0.0;
@@ -76,7 +76,7 @@ MeasurementStats compute_stats(const std::vector<double>& measurements) {
         sq_sum += diff * diff;
     }
     stats.std_dev = std::sqrt(sq_sum / n);
-    
+
     return stats;
 }
 

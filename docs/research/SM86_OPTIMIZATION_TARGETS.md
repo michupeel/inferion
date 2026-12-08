@@ -1,11 +1,11 @@
 # SM86 Optimization Targets — Inferion Performance Research Report
 
-> **Date:** 2026-12-07  
-> **GPU:** NVIDIA GeForce RTX 3090 (SM86, Ampere GA102, 82 SMs, 936 GB/s)  
-> **Model:** Qwen4-35B-A3B UD-Q4_K_S  
-> **Current decode throughput:** 142.81 tok/s  
-> **Target:** 300 tok/s (2.1x improvement needed)  
-> **Engine:** Integrated Strata 0.1.75.0, upstream commit a653051a  
+> **Date:** 2026-12-07
+> **GPU:** NVIDIA GeForce RTX 3090 (SM86, Ampere GA102, 82 SMs, 936 GB/s)
+> **Model:** Qwen4-35B-A3B UD-Q4_K_S
+> **Current decode throughput:** 142.81 tok/s
+> **Target:** 300 tok/s (2.1x improvement needed)
+> **Engine:** Integrated Strata 0.1.75.0, upstream commit a653051a
 > **Commit analyzed:** 4b2e313ac7ef7046bebff562e59cd0862e43c78c
 
 ---
@@ -46,7 +46,7 @@ The current decode throughput of **142.81 tok/s** on a single RTX 3090 with Qwen
 
 ### 2.1 End-to-End Decode Performance
 
-**Source:** `benchmarks/results/qwen4_sm86_first_decode_2026-12-07.json`  
+**Source:** `benchmarks/results/qwen4_sm86_first_decode_2026-12-07.json`
 **Evidence Classification:** VERIFIED
 
 | Metric | Value | Notes |
@@ -62,7 +62,7 @@ The current decode throughput of **142.81 tok/s** on a single RTX 3090 with Qwen
 
 ### 2.2 Kernel-Level Benchmark Results
 
-**Source:** `benchmarks/results/kernel_lab_quantized_2026-12-06T19_24_28Z.json`  
+**Source:** `benchmarks/results/kernel_lab_quantized_2026-12-06T19_24_28Z.json`
 **Evidence Classification:** VERIFIED (with caveats — correctness gate bugs, only warp variant tested)
 
 #### GDN QKV Projection (12288 x 8192) — Largest single projection
@@ -97,7 +97,7 @@ The current decode throughput of **142.81 tok/s** on a single RTX 3090 with Qwen
 
 ### 2.3 FP16 Baseline (Unquantized Reference)
 
-**Source:** `docs/benchmarks/fp16_baseline_18b1362.json`  
+**Source:** `docs/benchmarks/fp16_baseline_18b1362.json`
 **Evidence Classification:** VERIFIED
 
 | Workload | Best Kernel (ms) | Bandwidth (GB/s) | % of Peak BW |
@@ -160,7 +160,7 @@ The codebase includes `include/inferion/upstream/strata_mmvq.h` which provides:
 | Add INT8 tensor core MMQ path (w4a8) | 2-3x | 286-429 tok/s | HYPOTHESIS |
 | Full Strata MMVQ integration with IL tables | 2-4x | 286-571 tok/s | HYPOTHESIS |
 
-**Implementation Complexity:** Medium-High  
+**Implementation Complexity:** Medium-High
 **Correctness Risk:** Medium (dequantization must be bit-exact)
 
 ---
@@ -201,7 +201,7 @@ From `Strata/docs/EXPERTDEC.md`:
 
 ExpertDec-style shared memory staging could provide **10-25% reduction** in expert computation time, translating to **5-15% overall decode improvement**.
 
-**Implementation Complexity:** Medium  
+**Implementation Complexity:** Medium
 **Correctness Risk:** Low (bitwise identical per Strata verification)
 
 ---
@@ -232,7 +232,7 @@ With better speculative decoding:
 - Potential with MTP: 1.5-2.0 effective tokens/round
 - **Throughput gain:** 40-90% from better batching alone
 
-**Implementation Complexity:** Medium  
+**Implementation Complexity:** Medium
 **Correctness Risk:** Low (verification ensures correctness)
 
 ---
@@ -253,7 +253,7 @@ Each decode step involves ~200+ kernel launches per token. At ~5-10 μs per laun
 
 CUDA Graphs could reduce launch overhead by **80-90%**, providing **10-25% throughput improvement**.
 
-**Implementation Complexity:** Low-Medium  
+**Implementation Complexity:** Low-Medium
 **Correctness Risk:** Low (graphs capture exact kernel sequence)
 
 ---
@@ -276,7 +276,7 @@ The gated residual mixing uses `gr_norm_down_kernel` which requires:
 
 **Expected Impact:** Enables correct execution on SM86 rather than performance gain.
 
-**Implementation Complexity:** Medium  
+**Implementation Complexity:** Medium
 **Correctness Risk:** Medium (requires careful reduction logic)
 
 ---
@@ -291,7 +291,7 @@ PLE configuration: `ple_io: "direct"` (unbuffered SSD reads), table size ~11.5 G
 
 **Expected Impact:** 5-10% if PLE I/O is on critical path. Row cache tuning and prefetching are the main opportunities.
 
-**Implementation Complexity:** Low-Medium  
+**Implementation Complexity:** Low-Medium
 **Correctness Risk:** Low
 
 ---
@@ -306,7 +306,7 @@ Expert cache: 10,061 / 10,240 pairs cached (98.3% hit rate), 17.69 GiB cache, PC
 
 **Expected Impact:** Low for single-GPU SM86. The high cache hit rate indicates the current residency policy is effective.
 
-**Implementation Complexity:** N/A (already optimized)  
+**Implementation Complexity:** N/A (already optimized)
 **Correctness Risk:** N/A
 
 ---
@@ -321,7 +321,7 @@ AVX-512 NVFP4 kernel provides 1.76x-3.66x speedup over ggml-cpu. With 98.3% GPU 
 
 **Expected Impact:** Minimal for current configuration (~8% worst-case overhead).
 
-**Implementation Complexity:** Low (already optimized with AVX-512)  
+**Implementation Complexity:** Low (already optimized with AVX-512)
 **Correctness Risk:** Low
 
 ---
@@ -338,7 +338,7 @@ MTP is explicitly disabled. The published MTP sidecar uses `nextn.hc_head_down/u
 
 Enabling MTP could improve tokens_per_round from 1.07 to potentially 1.5-2.5, providing **40-130% throughput gain**.
 
-**Implementation Complexity:** High  
+**Implementation Complexity:** High
 **Correctness Risk:** Medium (requires geometry adaptation and verification)
 
 ---
@@ -368,7 +368,7 @@ Current:                    142.81 tok/s
 + MTP (1.5x effective):     541 tok/s (theoretical ceiling)
 ```
 
-**Realistic target with P0+P1:** 300-400 tok/s  
+**Realistic target with P0+P1:** 300-400 tok/s
 **Stretch target with all optimizations:** 400-550 tok/s
 
 ---

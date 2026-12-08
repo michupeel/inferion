@@ -23,7 +23,7 @@ class PreparationScriptTests(unittest.TestCase):
         """Verify the prepare-model.ps1 script exists and has correct structure."""
         script = REPOSITORY / "scripts" / "prepare-model.ps1"
         self.assertTrue(script.exists(), f"Preparation script not found: {script}")
-        
+
         # Read script content and verify key sections
         content = script.read_text(encoding="utf-8")
         self.assertIn("CmdletBinding()", content)
@@ -36,7 +36,7 @@ class PreparationScriptTests(unittest.TestCase):
     def test_inference_model_module_exports_required_symbols(self):
         """Verify inference_model.py exports the required constants and functions."""
         from scripts.inference_model import REPOSITORY, STRATA_PIN, inspect_source, validate_prepared, prepare
-        
+
         self.assertEqual(REPOSITORY, Path(__file__).resolve().parents[2])
         self.assertEqual(STRATA_PIN, "a653051aedbb93dd99473d8bbc6ad23461bb65f6")
         self.assertTrue(callable(inspect_source))
@@ -48,11 +48,11 @@ class PreparationScriptTests(unittest.TestCase):
         strata_root = REPOSITORY / "Strata"
         if not strata_root.exists():
             self.skipTest("Strata repository not present")
-        
+
         tools_dir = strata_root / "terminal" / "tools"
         self.assertTrue((tools_dir / "qwen4_split_gguf.py").exists())
         self.assertTrue((tools_dir / "iq_pack.py").exists())
-        
+
         control_dir = strata_root / "terminal" / "strata_control"
         self.assertTrue((control_dir / "qwen4_family.py").exists())
 
@@ -63,7 +63,7 @@ class PreparationScriptTests(unittest.TestCase):
             ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
              f"& '{script}' -? 2>&1 | Out-String"],
             capture_output=True, text=True, check=False, timeout=10)
-        
+
         # Should not crash (exit code may be non-zero for help, but shouldn't error)
         self.assertNotIn("Exception", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
@@ -72,7 +72,7 @@ class PreparationScriptTests(unittest.TestCase):
         """Test that inference_model can be imported even if Strata is not at the pinned version."""
         # This should not raise an import error, even if upstream() would fail
         from scripts.inference_model import REPOSITORY, STRATA_PIN, GIB, PLE, EXPERT_TYPES
-        
+
         self.assertIsInstance(REPOSITORY, Path)
         self.assertIsInstance(STRATA_PIN, str)
         self.assertEqual(GIB, 1024**3)

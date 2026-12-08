@@ -1,7 +1,7 @@
 # Quantized Benchmark Failure - Investigation Summary
 
-**Date**: 2026-12-06  
-**Commit**: 8fca21ab1e5e02b8e54e2143c51500af7a296317  
+**Date**: 2026-12-06
+**Commit**: 8fca21ab1e5e02b8e54e2143c51500af7a296317
 **Status**: CPU-side fixes complete, GPU validation required
 
 ---
@@ -12,7 +12,7 @@
 
 **Problem**: Tests with excellent accuracy (L2=0.0002, cos=1.0) were marked as FAILED
 
-**Root Cause**: 
+**Root Cause**:
 - Poor NaN/Inf handling in error metrics computation
 - Zero-norm vector cosine similarity defaulting to 1.0 incorrectly
 - No diagnostic information about which conditions failed
@@ -57,7 +57,7 @@ NVFP4_SW:  rel_l2_error=0, cosine_similarity=1, correctness_passed=false
    - Added diagnostic capabilities
    - Improved edge case handling
 
-### Test Infrastructure  
+### Test Infrastructure
 2. **`tests/unit/test_numerical_correctness.cpp`** (NEW)
    - 13 comprehensive unit tests
    - All tests PASSED ✅
@@ -150,17 +150,17 @@ cd <REPO_ROOT>
 
 ## Conclusion
 
-The quantized benchmark failure was **primarily caused by a correctness gate implementation bug** that rejected tests with excellent numerical accuracy. 
+The quantized benchmark failure was **primarily caused by a correctness gate implementation bug** that rejected tests with excellent numerical accuracy.
 
 **Completed**:
-✅ Fixed correctness gate logic  
-✅ Added comprehensive CPU-only unit tests (all passing)  
-✅ Improved diagnostic capabilities  
-✅ Documented benchmark dispatch issues  
+✅ Fixed correctness gate logic
+✅ Added comprehensive CPU-only unit tests (all passing)
+✅ Improved diagnostic capabilities
+✅ Documented benchmark dispatch issues
 
 **Requires GPU validation**:
-⚠️ Diagnose zero-error anomaly in IQ4_XS/NVFP4  
-⚠️ Validate kernel execution with sentinel values  
-⚠️ Execute corrected benchmarks  
+⚠️ Diagnose zero-error anomaly in IQ4_XS/NVFP4
+⚠️ Validate kernel execution with sentinel values
+⚠️ Execute corrected benchmarks
 
 The CPU-side fixes are complete and verified. GPU validation is the critical next step.

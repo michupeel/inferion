@@ -7,93 +7,93 @@ using namespace inferion::kernels;
 
 bool test_block_sizes() {
     printf("Testing block sizes...\n");
-    
+
     bool passed = true;
-    
+
     if (sizeof(block_q8_0) != 34) {
         printf("  FAIL: block_q8_0 is %zu bytes, expected 34\n", sizeof(block_q8_0));
         passed = false;
     } else {
         printf("  PASS: block_q8_0 = %zu bytes\n", sizeof(block_q8_0));
     }
-    
+
     if (sizeof(block_iq4_xs) != 136) {
         printf("  FAIL: block_iq4_xs is %zu bytes, expected 136\n", sizeof(block_iq4_xs));
         passed = false;
     } else {
         printf("  PASS: block_iq4_xs = %zu bytes\n", sizeof(block_iq4_xs));
     }
-    
+
     if (sizeof(block_q4_K) != 144) {
         printf("  FAIL: block_q4_K is %zu bytes, expected 144\n", sizeof(block_q4_K));
         passed = false;
     } else {
         printf("  PASS: block_q4_K = %zu bytes\n", sizeof(block_q4_K));
     }
-    
+
     if (sizeof(block_q6_K) != 210) {
         printf("  FAIL: block_q6_K is %zu bytes, expected 210\n", sizeof(block_q6_K));
         passed = false;
     } else {
         printf("  PASS: block_q6_K = %zu bytes\n", sizeof(block_q6_K));
     }
-    
+
     if (sizeof(block_nvfp4) != 36) {
         printf("  FAIL: block_nvfp4 is %zu bytes, expected 36\n", sizeof(block_nvfp4));
         passed = false;
     } else {
         printf("  PASS: block_nvfp4 = %zu bytes\n", sizeof(block_nvfp4));
     }
-    
+
     printf("\n");
     return passed;
 }
 
 bool test_lookup_tables() {
     printf("Testing lookup tables...\n");
-    
+
     // Verify kvalues_iq4nl has correct values
     int8_t expected_iq4nl[16] = {-127, -104, -83, -65, -49, -35, -22, -10,
                                   1, 13, 25, 38, 53, 69, 89, 113};
-    
+
     bool passed = true;
     for (int i = 0; i < 16; ++i) {
         if (iq4nl_value(i) != expected_iq4nl[i]) {
-            printf("  FAIL: kvalues_iq4nl[%d] = %d, expected %d\n", 
+            printf("  FAIL: kvalues_iq4nl[%d] = %d, expected %d\n",
                    i, iq4nl_value(i), expected_iq4nl[i]);
             passed = false;
         }
     }
-    
+
     // Verify kvalues_fp4 has correct values
     int8_t expected_fp4[16] = {0, 1, 2, 3, 4, 6, 8, 12,
                                0, -1, -2, -3, -4, -6, -8, -12};
-    
+
     for (int i = 0; i < 16; ++i) {
         if (e2m1_doubled_value(i) != expected_fp4[i]) {
-            printf("  FAIL: kvalues_fp4[%d] = %d, expected %d\n", 
+            printf("  FAIL: kvalues_fp4[%d] = %d, expected %d\n",
                    i, e2m1_doubled_value(i), expected_fp4[i]);
             passed = false;
         }
     }
-    
+
     if (passed) {
         printf("  PASS: All lookup tables correct\n");
     }
-    
+
     printf("\n");
     return passed;
 }
 
 int main() {
     printf("=== Inferion Quantization Format Tests (CPU-only) ===\n\n");
-    
+
     bool all_passed = true;
     all_passed &= test_block_sizes();
     all_passed &= test_lookup_tables();
-    
+
     printf("=== Test Summary ===\n");
     printf("Overall: %s\n", all_passed ? "PASSED" : "FAILED");
-    
+
     return all_passed ? 0 : 1;
 }

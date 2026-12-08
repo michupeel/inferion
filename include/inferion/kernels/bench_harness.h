@@ -48,7 +48,7 @@ struct TimingResult {
     double cuda_event_ms = 0.0;     // CUDA event-based timing (GPU time)
     double host_wall_ms = 0.0;      // Host wall-clock time including launch overhead
     double effective_bandwidth_gbs = 0.0;  // Estimated memory bandwidth utilization
-    
+
     // Detailed latency distribution
     std::vector<double> individual_measurements_ms;  // All raw measurements
     double median_ms = 0.0;
@@ -56,7 +56,7 @@ struct TimingResult {
     double max_ms = 0.0;
     double p95_ms = 0.0;
     double std_dev_ms = 0.0;
-    
+
     int repetitions = 0;
     int warmup_iterations = 0;
 };
@@ -71,7 +71,7 @@ struct CorrectnessResult {
     int nan_count = 0;
     int inf_count = 0;
     std::string failure_reason;
-    
+
     // Error breakdown by source
     double input_quantization_error = 0.0;
     double weight_quantization_error = 0.0;
@@ -99,7 +99,7 @@ struct BenchConfig {
     std::string workload_name;
     std::string workload_origin;
     CacheCondition cache_condition = CacheCondition::HOT;
-    
+
     // Optimization parameters (for sweep)
     int block_size = 256;
     int vec_width = 1;       // elements per thread load
@@ -121,18 +121,18 @@ struct BuildMetadata {
 struct BenchRecord {
     // Schema versioning
     std::string schema_version = kBenchSchemaVersion;
-    
+
     // Workload identification
     std::string workload_name;
     std::string format;
     int32_t rows, cols, tokens;
     std::string kernel_variant;  // e.g., "scalar", "vec2", "warp"
-    
+
     // Timing and performance
     TimingResult timing;
     CorrectnessResult correctness;
     BenchConfig config;
-    
+
     // Environment metadata
     std::string timestamp;       // ISO 8601 UTC
     BuildMetadata build;
@@ -142,11 +142,11 @@ struct BenchRecord {
     double gpu_temp_c = 0.0;
     double gpu_power_w = 0.0;
     size_t vram_used_bytes = 0;
-    
+
     // Numerical tolerance metadata
     double rel_l2_threshold = 0.0;
     double cosine_similarity_threshold = 0.0;
-    
+
     // Cache and memory methodology
     std::string cache_methodology;  // Description of cache state
     size_t weight_buffer_bytes = 0;

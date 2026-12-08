@@ -1,7 +1,7 @@
 ﻿# Native MTP Integration Research Report
 
-**Date:** 2026-12-07  
-**Branch:** research/sm86-native-mtp  
+**Date:** 2026-12-07
+**Branch:** research/sm86-native-mtp
 **Status:** Implementation Complete, GPU Validation Pending
 
 ## Executive Summary
@@ -16,7 +16,7 @@ Complete analysis and implementation of native Multi-Token Prediction (MTP) for 
 
 ## Task 1: Upstream Audit - VERIFIED
 
-**Location:** Strata/engine/src/core/mtp.cpp  
+**Location:** Strata/engine/src/core/mtp.cpp
 **Complete Implementation:**
 - MTP tensor loading (dense.bin, experts.bin)
 - Draft head initialization with vocabulary subsets
@@ -25,15 +25,15 @@ Complete analysis and implementation of native Multi-Token Prediction (MTP) for 
 - GDN/QSA state management
 - SM86 kernel compatibility
 
-**CLI Flags:** --mtp <DIR>, --spec <N>, --mtp-q4, --mtp-draft-vocab  
+**CLI Flags:** --mtp <DIR>, --spec <N>, --mtp-q4, --mtp-draft-vocab
 **Memory:** ~1-2 GiB additional VRAM (experts + buffers)
 
 **Conclusion:** Existing binary fully supports MTP. No C++ changes required.
 
 ## Task 2: Model Preparation - VERIFIED
 
-**Source GGUF:** block_count=41, nextn_predict_layers=1  
-**MTP Layer:** blk.40 with 30 tensors (Q5_K quantized)  
+**Source GGUF:** block_count=41, nextn_predict_layers=1
+**MTP Layer:** blk.40 with 30 tensors (Q5_K quantized)
 **trunk40.gguf:** Correctly excludes MTP (block_count=40)
 
 **Required Tensors:**
@@ -59,7 +59,7 @@ Complete analysis and implementation of native Multi-Token Prediction (MTP) for 
 4 passed, 1 skipped in 0.62s
 \\\
 
-**Coverage:** Tensor discovery, trunk40 exclusion, state reporting  
+**Coverage:** Tensor discovery, trunk40 exclusion, state reporting
 **Skipped:** Artifact validation (artifact not yet prepared)
 
 ## Task 5: GPU Experiments - PENDING
@@ -79,8 +79,8 @@ Complete analysis and implementation of native Multi-Token Prediction (MTP) for 
 
 ## Task 6: Parser Fix - IMPLEMENTED
 
-**Issue:** Engine outputs "output  : id1 id2 ..." but parser looked for "T <id>"  
-**Fix:** Updated regex to match actual format  
+**Issue:** Engine outputs "output  : id1 id2 ..." but parser looked for "T <id>"
+**Fix:** Updated regex to match actual format
 **Status:** Implemented in experiment scripts, production integration pending GPU validation
 
 ## Unresolved Blockers
@@ -114,5 +114,5 @@ Complete analysis and implementation of native Multi-Token Prediction (MTP) for 
 
 ---
 
-**Prepared By:** Cline (AI Coding Agent)  
+**Prepared By:** Cline (AI Coding Agent)
 **Status:** Ready for maintainer review and GPU validation

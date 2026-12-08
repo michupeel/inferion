@@ -53,9 +53,9 @@ const int8_t kvalues_fp4[16] = {
 
 bool test_block_sizes() {
     printf("Testing GGML block sizes...\n\n");
-    
+
     bool passed = true;
-    
+
     struct {
         const char* name;
         size_t actual;
@@ -67,7 +67,7 @@ bool test_block_sizes() {
         {"block_q6_K", sizeof(block_q6_K), 210},
         {"block_nvfp4", sizeof(block_nvfp4), 36}
     };
-    
+
     for (const auto& t : tests) {
         if (t.actual != t.expected) {
             printf("  FAIL: %s is %zu bytes, expected %zu\n", t.name, t.actual, t.expected);
@@ -76,44 +76,44 @@ bool test_block_sizes() {
             printf("  PASS: %s = %zu bytes\n", t.name, t.actual);
         }
     }
-    
+
     printf("\n");
     return passed;
 }
 
 bool test_lookup_tables() {
     printf("Testing GGML lookup tables...\n\n");
-    
+
     bool passed = true;
-    
+
     // Verify kvalues_iq4nl
     int8_t expected_iq4nl[16] = {-127, -104, -83, -65, -49, -35, -22, -10,
                                   1, 13, 25, 38, 53, 69, 89, 113};
-    
+
     for (int i = 0; i < 16; ++i) {
         if (kvalues_iq4nl[i] != expected_iq4nl[i]) {
-            printf("  FAIL: kvalues_iq4nl[%d] = %d, expected %d\n", 
+            printf("  FAIL: kvalues_iq4nl[%d] = %d, expected %d\n",
                    i, kvalues_iq4nl[i], expected_iq4nl[i]);
             passed = false;
         }
     }
-    
+
     // Verify kvalues_fp4
     int8_t expected_fp4[16] = {0, 1, 2, 3, 4, 6, 8, 12,
                                0, -1, -2, -3, -4, -6, -8, -12};
-    
+
     for (int i = 0; i < 16; ++i) {
         if (kvalues_fp4[i] != expected_fp4[i]) {
-            printf("  FAIL: kvalues_fp4[%d] = %d, expected %d\n", 
+            printf("  FAIL: kvalues_fp4[%d] = %d, expected %d\n",
                    i, kvalues_fp4[i], expected_fp4[i]);
             passed = false;
         }
     }
-    
+
     if (passed) {
         printf("  PASS: All lookup tables match GGML specifications\n");
     }
-    
+
     printf("\n");
     return passed;
 }
@@ -121,11 +121,11 @@ bool test_lookup_tables() {
 int main() {
     printf("=== Inferion Quantization Format Validation ===\n");
     printf("Standalone CPU-only test (no CUDA required)\n\n");
-    
+
     bool all_passed = true;
     all_passed &= test_block_sizes();
     all_passed &= test_lookup_tables();
-    
+
     printf("=== Summary ===\n");
     if (all_passed) {
         printf("All tests PASSED\n");
@@ -138,6 +138,6 @@ int main() {
     } else {
         printf("Some tests FAILED\n");
     }
-    
+
     return all_passed ? 0 : 1;
 }

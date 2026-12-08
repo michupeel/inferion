@@ -18,7 +18,7 @@ try {
         -SkipPreflight `
         -ExecutablePath $mockEngine `
         2>&1
-    
+
     if ($LASTEXITCODE -eq 0 -and $result -match "DryRun complete") {
         Write-Host " PASS" -ForegroundColor Green
     } else {
@@ -37,7 +37,7 @@ try {
         -SkipPreflight `
         -ExecutablePath $mockEngine `
         2>&1
-    
+
     # Should fail because model dir doesn't exist, but should try to resolve it
     if ($result -match "Found shards" -or $result -match "Expected exactly two") {
         Write-Host " PASS (attempted resolution)" -ForegroundColor Green
@@ -57,7 +57,7 @@ try {
         -SkipPreflight `
         -ExecutablePath "C:\custom\path\strata.exe" `
         2>&1
-    
+
     if ($result -match "C:\\custom\\path\\strata.exe") {
         Write-Host " PASS" -ForegroundColor Green
     } else {
@@ -76,7 +76,7 @@ try {
         -SkipPreflight `
         -ExecutablePath $mockEngine `
         2>&1
-    
+
     if ($result -match "--ple-gguf") {
         Write-Host " PASS" -ForegroundColor Green
     } else {
@@ -96,7 +96,7 @@ try {
         -SkipPreflight `
         -ExecutablePath $mockEngine `
         2>&1
-    
+
     if ($result -match "--gpu\s+1") {
         Write-Host " PASS" -ForegroundColor Green
     } else {
@@ -115,7 +115,7 @@ try {
         -SkipPreflight `
         -ExecutablePath $mockEngine `
         2>&1
-    
+
     if ($result -match "generate") {
         Write-Host " PASS" -ForegroundColor Green
     } else {
@@ -134,7 +134,7 @@ try {
         -SkipPreflight `
         -ExecutablePath $mockEngine `
         2>&1
-    
+
     if ($result -match "--tokens") {
         Write-Host " PASS" -ForegroundColor Green
     } else {

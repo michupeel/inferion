@@ -22,13 +22,13 @@ using namespace inferion::kernels;
 static std::string utc_ts() {
     auto now = std::chrono::system_clock::now();
     auto t = std::chrono::system_clock::to_time_t(now);
-    std::tm tm_utc; 
+    std::tm tm_utc;
 #if defined(_WIN32)
     gmtime_s(&tm_utc, &t);
 #else
     gmtime_r(&t, &tm_utc);
 #endif
-    std::ostringstream oss; 
+    std::ostringstream oss;
     oss << std::put_time(&tm_utc, "%Y-%m-%dT%H:%M:%SZ");
     return oss.str();
 }
@@ -63,29 +63,29 @@ BenchmarkResult run_benchmark(const Workload& workload, Format format, const std
     result.kernel_variant = kernel_variant;
     result.rows = workload.rows;
     result.cols = workload.cols;
-    
+
     printf("\n%s [%s/%s] (%dx%d)\n", workload.name.c_str(), format_name(format), kernel_variant.c_str(), workload.rows, workload.cols);
-    
+
     auto qw = generate_quantized_weights(format, workload.rows, workload.cols);
     auto W_cpu = cpu_dequantize(qw);
-    
+
     auto x_host = generate_fixture_input(workload.cols);
 
     std::vector<double> abs_products;
     const auto ref_output = cpu_reference_gemv(W_cpu, x_host, workload.rows, workload.cols, &abs_products);
-    
+
     void *dW, *dx, *dy;
     size_t weight_bytes = qw.data.size();
     size_t input_bytes = workload.cols * sizeof(half);
     size_t output_bytes = workload.rows * sizeof(half);
-    
+
     INFERION_CUDA_CHECK(cudaMalloc(&dW, weight_bytes));
     INFERION_CUDA_CHECK(cudaMalloc(&dx, input_bytes));
     INFERION_CUDA_CHECK(cudaMalloc(&dy, output_bytes));
-    
+
     INFERION_CUDA_CHECK(cudaMemcpy(dW, qw.data.data(), weight_bytes, cudaMemcpyHostToDevice));
     INFERION_CUDA_CHECK(cudaMemcpy(dx, x_host.data(), input_bytes, cudaMemcpyHostToDevice));
-    
+
     auto launch_kernel = [&]() {
         switch (format) {
             case Format::Q8_0:
@@ -110,15 +110,15 @@ BenchmarkResult run_benchmark(const Workload& workload, Format format, const std
                 break;
         }
     };
-    
+
     for (int i = 0; i < warmup_iters; ++i) launch_kernel();
     INFERION_CUDA_CHECK(cudaDeviceSynchronize());
-    
+
     std::vector<double> timings(measure_iters);
     cudaEvent_t start, stop;
     INFERION_CUDA_CHECK(cudaEventCreate(&start));
     INFERION_CUDA_CHECK(cudaEventCreate(&stop));
-    
+
     for (int i = 0; i < measure_iters; ++i) {
         INFERION_CUDA_CHECK(cudaEventRecord(start));
         launch_kernel();
@@ -128,10 +128,10 @@ BenchmarkResult run_benchmark(const Workload& workload, Format format, const std
         INFERION_CUDA_CHECK(cudaEventElapsedTime(&ms, start, stop));
         timings[i] = ms;
     }
-    
+
     cudaEventDestroy(start);
     cudaEventDestroy(stop);
-    
+
     // Simple median calculation
         std::vector<double> sorted_timings = timings;
         std::sort(sorted_timings.begin(), sorted_timings.end());
@@ -141,16 +141,16 @@ BenchmarkResult run_benchmark(const Workload& workload, Format format, const std
         double p95_ms = sorted_timings[p95_idx];
     result.median_ms = median_ms;
     result.p95_ms = p95_ms;
-    
+
     double bytes_transferred = weight_bytes + input_bytes + output_bytes;
     result.bandwidth_gbs = (bytes_transferred / 1e9) / (result.median_ms / 1000.0);
-    
+
     std::vector<half> y_host(workload.rows);
     INFERION_CUDA_CHECK(cudaMemcpy(y_host.data(), dy, output_bytes, cudaMemcpyDeviceToHost));
-    
+
     std::vector<float> y_float(workload.rows);
     for (int i = 0; i < workload.rows; ++i) y_float[i] = __half2float(y_host[i]);
-    
+
     result.comparison = compare_half_dot_products(ref_output, abs_products, y_float,
         quantized_fp32_roundings(format, workload.cols, kernel_variant == "warp"), workload.cols);
     result.correctness_passed = result.comparison.passed();
@@ -168,7 +168,7 @@ BenchmarkResult run_benchmark(const Workload& workload, Format format, const std
     cudaFree(dW);
     cudaFree(dx);
     cudaFree(dy);
-    
+
     return result;
 }
 
@@ -208,11 +208,11 @@ int main(int argc, char** argv) {
 
     printf("=== Inferion Quantized GEMV Benchmark ===\n");
     printf("Git commit: %s\n", get_git_commit().c_str());
-    
+
     std::string profile = "standard";
     int device_id = 0;
     bool cpu_rounding_audit = false;
-    
+
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--profile" && i + 1 < argc) profile = argv[++i];
@@ -226,36 +226,36 @@ int main(int argc, char** argv) {
     if (profile != "quick" && profile != "standard" && profile != "thorough") return 2;
     const auto workloads = get_gemv_workloads_for_profile(profile);
     if (cpu_rounding_audit) return audit_fp16_rounding(workloads);
-    
+
     INFERION_CUDA_CHECK(cudaSetDevice(device_id));
-    
+
     cudaDeviceProp prop;
     INFERION_CUDA_CHECK(cudaGetDeviceProperties(&prop, device_id));
     printf("Device %d: %s (SM%d%d)\n", device_id, prop.name, prop.major, prop.minor);
-    
+
     printf("Workloads: %zu | Profile: %s\n", workloads.size(), profile.c_str());
-    
+
     std::vector<BenchmarkResult> results;
-    
+
     for (const auto& wl : workloads) {
         for (Format fmt : quantized_formats) {
             results.push_back(run_benchmark(wl, fmt, "warp", 10, 50));
         }
     }
-    
+
     std::string timestamp = utc_ts();
     for (auto& c : timestamp) if (c == ':') c = '_';
     std::string result_file = "benchmarks/results/kernel_lab_quantized_" + timestamp + ".json";
-    
+
     system("if not exist benchmarks\\results mkdir benchmarks\\results");
-    
+
     std::ofstream json(result_file);
     if (json.is_open()) {
         json << "{\n  \"project\": \"Inferion\",\n  \"test\": \"kernel_lab_quantized_gemv\",\n";
         json << "  \"timestamp\": \"" << utc_ts() << "\",\n  \"git_commit\": \"" << get_git_commit() << "\",\n";
         json << "  \"gpu\": \"" << prop.name << "\",\n  \"sm\": \"" << prop.major << "." << prop.minor << "\",\n";
         json << "  \"profile\": \"" << profile << "\",\n  \"results\": [\n";
-        
+
         for (size_t i = 0; i < results.size(); ++i) {
             const auto& r = results[i];
             json << "    {\"workload\":\"" << r.workload << "\",\"tokens\":1,\"format\":\"" << r.format << "\",\"kernel_variant\":\"" << r.kernel_variant << "\",";
@@ -275,21 +275,18 @@ int main(int argc, char** argv) {
             if (i + 1 < results.size()) json << ",";
             json << "\n";
         }
-        
+
         json << "  ]\n}\n";
         json.close();
         printf("\nResults written to: %s\n", result_file.c_str());
     }
-    
+
     int passed = 0, failed = 0;
     for (const auto& r : results) {
         if (r.correctness_passed) passed++;
         else failed++;
     }
-    
+
     printf("\n=== SUMMARY ===\nTotal: %zu | Passed: %d | Failed: %d\n", results.size(), passed, failed);
     return failed > 0 ? 1 : 0;
 }
-
-
-

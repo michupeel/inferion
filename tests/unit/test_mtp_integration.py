@@ -31,13 +31,13 @@ class TestMTPTensorDiscovery:
         try:
             meta = {k: f.contents() for k, f in r.fields.items() if not k.startswith("GGUF.")}
             assert meta.get("general.architecture") == "qwen4exp"
-            
+
             block_count = int(meta.get("qwen4exp.block_count", 0))
             assert block_count == 41
-            
+
             n_mtp = int(meta.get("qwen4exp.nextn_predict_layers", 0) or 0)
             assert n_mtp >= 1
-            
+
             mtp_tensors = [t for t in r.tensors if t.name.startswith("blk.40.")]
             assert len(mtp_tensors) > 0
         finally:
@@ -55,7 +55,7 @@ class TestMTPTensorDiscovery:
             meta = {k: f.contents() for k, f in r.fields.items() if not k.startswith("GGUF.")}
             block_count = int(meta.get("qwen4exp.block_count", 0))
             assert block_count == 40
-            
+
             mtp_tensors = [t for t in r.tensors if t.name.startswith("blk.40.")]
             assert len(mtp_tensors) == 0
         finally:
