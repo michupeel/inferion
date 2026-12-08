@@ -13,6 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Benchmark methodology documentation (`benchmarks/README.md`)
 - Canonical roadmap (`ROADMAP.md`) with phase-by-phase status
 - Upstream component inventory tracking in `docs/provenance.json`
+- Phase 5 research documents: upstream subsystem comparison, PR #8149 active-path matrix
+  (with switch attribution correction), qwengine integration candidate inventory,
+  wait-for-rings latency analysis, ranked optimization backlog, heterogeneous GPU
+  architecture comparison, maintainer execution guide
+- Profiling infrastructure (`scripts/profiling/`): tool detection, baseline runtime profile,
+  Nsight Systems capture, targeted Nsight Compute profiling, result extraction/aggregation,
+  ablation experiment runner; SM86 ablation matrix (`benchmarks/ablation/sm86_ablation_matrix.json`)
+- Phase 5F adversarial and model-relevant fixture validation
+  (`tests/quantization/test_phase5f_fixtures.cpp`, registered in CTest)
+- Functional coding benchmark suite with isolated subprocess evaluation
+  (`benchmarks/coding/`, `scripts/coding-benchmark/evaluate_generated.py`)
 
 ### Changed
 - Updated `.gitignore` to exclude machine-specific inference results and build artifacts

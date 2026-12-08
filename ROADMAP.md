@@ -128,13 +128,33 @@ development agent:
 
 ## Phase 5 — Upstream Research & CUDA Profiling
 
-**Status:** Planned
+**Status:** In Progress (branch `research/upstream-cuda-profiling`)
 
-### Objectives
-- Audit Strata PR #8149 and Qwengine implementations in detail
-- Identify actual production kernel call paths in the integrated runtime
-- Profile the runtime using Nsight Systems and Nsight Compute
-- Investigate critical path bottlenecks
+### Completed (CPU-only work)
+- Deep upstream subsystem comparison (`docs/research/UPSTREAM_SUBSYSTEM_COMPARISON.md`)
+- PR #8149 active-path matrix with switch attribution correction
+  (`docs/research/PR8149_ACTIVE_PATH_MATRIX.md`): the 19 runtime speed switches predate the
+  PR branch; PR #8149's own contributions are the IL MMVQ tables, DFlash2 geometry/wide-verify,
+  prompt-attention specialization and prefill fusions.
+- Qwengine integration candidate inventory (`docs/research/QWENENGINE_INTEGRATION_CANDIDATES.md`)
+- Wait-for-rings control-flow analysis (`docs/research/WAIT_FOR_RINGS_ANALYSIS.md`)
+- Profiling infrastructure (`scripts/profiling/`): tool detection, baseline profile, Nsight
+  Systems capture, targeted Nsight Compute, result extraction, ablation runner
+- SM86 ablation matrix (`benchmarks/ablation/sm86_ablation_matrix.json`, 22 experiments)
+- Phase 5F adversarial/model-relevant fixture validation
+  (`tests/quantization/test_phase5f_fixtures.cpp`, CPU-verified; found and documented an MSVC
+  misevaluation in a single-expression random term)
+- Functional coding benchmark suite with isolated evaluation
+  (`benchmarks/coding/`, `scripts/coding-benchmark/evaluate_generated.py`)
+- Ranked optimization backlog (`docs/research/OPTIMIZATION_BACKLOG.md`)
+- Heterogeneous GPU architecture comparison (`docs/research/HETEROGENEOUS_GPU_ARCHITECTURE.md`)
+- Maintainer execution guide (`docs/research/PHASE5_MAINTAINER_GUIDE.md`)
+
+### Pending (maintainer GPU execution)
+- Nsight Systems / Nsight Compute captures and wait-for-rings decomposition
+- Ablation matrix execution (tiers 1-2, group runs, full-stack control)
+- IQ4_XS/NVFP4 sentinel diagnostic and MMVQ parity validation
+- Coding benchmark baseline generation run
 
 ### Investigation Targets
 - Verify-window critical path, wait-for-rings latency
@@ -195,10 +215,10 @@ OpenAI-compatible API, streaming, tool calling, conversation state, prefix cachi
 
 ## Current Priority
 
-**Active Phase:** Phase 4 — Repository Consolidation
+**Active Phase:** Phase 5 — Upstream Research & CUDA Profiling (CPU work complete; GPU execution pending)
 
-**Next Technical Experiments (after Phase 4):**
-1. GPU diagnostic for zero-error anomaly in IQ4_XS/NVFP4 kernels
-2. Nsight Systems profiling of integrated Strata runtime
-3. Identify top-5 kernels by runtime contribution
-4. Evaluate PR #8149 optimizations present in current binary
+**Next Technical Experiments (maintainer, after stopping the development backend):**
+1. Nsight Systems baseline capture and wait-for-rings decomposition (Phase 5D/5E plan)
+2. SM86 ablation matrix tiers 1-2 and full-stack control (Phase 5B methodology)
+3. IQ4_XS/NVFP4 sentinel diagnostic and MMVQ parity validation (Phase 5F)
+4. Coding benchmark baseline generation run (functional correctness measurement)
