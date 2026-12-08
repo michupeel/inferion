@@ -70,7 +70,7 @@
 \\\powershell
 # Prepare MTP artifact from source model
 .\scripts\prepare-mtp-artifact.ps1 
-  -ModelPath "C:\Users\Michu\.lmstudio\models\unsloth\Qwen4-35B-A3B-GGUF" 
+  -ModelPath "<MODEL_DIR>" 
   -ExpertsFormat iq4_nl
 \\\
 
@@ -94,21 +94,21 @@ See scripts/prepare-gpu-experiments.ps1 for exact commands.
 
 **Example (Experiment 3 - MTP spec=4):**
 \\\powershell
-& "D:\inferion\build-recovery\qwen4-gguf-v19.50\strata-qwen4-gguf\strata.exe" 
-  --pack "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\pack" 
-  --native "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" 
-  --native-dense-gguf "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" 
-  --expert-profile "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\profile.bin" 
+& "<REPO_ROOT>\build-recovery\qwen4-gguf-v19.50\strata-qwen4-gguf\strata.exe" 
+  --pack "<REPO_ROOT>\build-recovery\model-cache\b6655e2d1da0d11e250f\pack" 
+  --native "<REPO_ROOT>\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" 
+  --native-dense-gguf "<REPO_ROOT>\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" 
+  --expert-profile "<REPO_ROOT>\build-recovery\model-cache\b6655e2d1da0d11e250f\profile.bin" 
   --expert-cache auto 
   --ple-io direct 
-  --mtp "D:\inferion\build-recovery\model-cache\mtp-qwen4-35b-a3b-iq4_nl" 
+  --mtp "<REPO_ROOT>\build-recovery\model-cache\mtp-qwen4-35b-a3b-iq4_nl" 
   --spec 4 
   --prefill 256 
   --tokens <YOUR_PROMPT_TOKEN_IDS> 
   --max-new 1024 
   --max-context 2048 
   --gpu 0 
-  --ple-gguf "C:\Users\Michu\.lmstudio\models\unsloth\Qwen4-35B-A3B-GGUF\Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf" 
+  --ple-gguf "<MODEL_DIR>\Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf" 
   --greedy 
   --stop-eos
 \\\

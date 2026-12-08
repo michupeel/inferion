@@ -15,7 +15,7 @@ opened for reading. No GPU workload is executed by this script.
 #>
 [CmdletBinding()]
 param(
-    [string]$ModelDir = "C:\Users\Michu\.lmstudio\models\unsloth\Qwen4-35B-A3B-GGUF",
+    [string]$ModelDir = $env:INFERION_MODEL_DIR,
     [string]$CacheDir = "build-recovery\model-cache",
     [switch]$Convert,
     [switch]$SkipInspect
@@ -50,6 +50,10 @@ $strataTools = Join-Path $repoRoot "Strata\terminal\tools"
 if (-not (Test-Path -LiteralPath $inspector)) { throw "Missing preparation implementation: $inspector" }
 if (-not (Test-Path -LiteralPath (Join-Path $strataTools "qwen4_split_gguf.py"))) {
     throw "Missing pinned Strata Qwen4 tools under $strataTools"
+}
+
+if (-not $ModelDir) {
+    throw "Model directory not specified. Pass -ModelDir or set the INFERION_MODEL_DIR environment variable."
 }
 
 $source = [System.IO.DirectoryInfo]::new((Resolve-Path -LiteralPath $ModelDir))

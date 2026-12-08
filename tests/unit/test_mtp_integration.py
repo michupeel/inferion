@@ -19,9 +19,9 @@ class TestMTPTensorDiscovery:
 
     def test_original_gguf_has_mtp_layer(self):
         """Verify original GGUF has MTP layer."""
-        model_path = Path(r"C:\Users\Michu\.lmstudio\models\unsloth\Qwen4-35B-A3B-GGUF")
-        if not model_path.exists():
-            pytest.skip("Model not available")
+        model_path = Path(os.environ.get("INFERION_MODEL_DIR", ""))
+        if not str(model_path) or not model_path.exists():
+            pytest.skip("Model directory not available (set INFERION_MODEL_DIR)")
 
         shard1 = model_path / "Qwen4-35B-A3B-UD-Q4_K_S-00001-of-00002.gguf"
         if not shard1.exists():

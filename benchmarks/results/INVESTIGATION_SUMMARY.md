@@ -132,7 +132,7 @@ All five conditions must pass: no NaN/Inf, max_abs, mean_abs, rel_l2, cosine_sim
 For the maintainer to execute after stopping Strata:
 
 ```powershell
-cd D:\inferion
+cd <REPO_ROOT>
 
 # Build (if needed)
 .\scripts\build.bat

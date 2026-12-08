@@ -3,7 +3,7 @@
 
 Write-Host "=== MTP Integration Setup ===" -ForegroundColor Cyan
 
-$repoRoot = "D:\inferion"
+$repoRoot = Split-Path -Parent $PSScriptRoot
 $cacheDir = Join-Path $repoRoot "build-recovery\model-cache"
 $mtpArtifactDir = Join-Path $cacheDir "mtp-qwen4-35b-a3b-iq4_nl"
 
