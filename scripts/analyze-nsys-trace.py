@@ -26,15 +26,15 @@ def analyze_kernel_summary(conn: sqlite3.Connection) -> Dict[str, Any]:
     
     query = """
     SELECT 
-        shortName,
-        mangledName,
+        s.value as kernel_name,
         COUNT(*) as call_count,
-        SUM((end - start) / 1000000.0) as total_ms,
-        AVG((end - start) / 1000000.0) as avg_ms,
-        MIN((end - start) / 1000000.0) as min_ms,
-        MAX((end - start) / 1000000.0) as max_ms
-    FROM CUPTI_ACTIVITY_KIND_KERNEL
-    GROUP BY shortName, mangledName
+        SUM((k.end - k.start) / 1000000.0) as total_ms,
+        AVG((k.end - k.start) / 1000000.0) as avg_ms,
+        MIN((k.end - k.start) / 1000000.0) as min_ms,
+        MAX((k.end - k.start) / 1000000.0) as max_ms
+    FROM CUPTI_ACTIVITY_KIND_KERNEL k
+    LEFT JOIN StringIds s ON k.shortName = s.id
+    GROUP BY s.value
     ORDER BY total_ms DESC
     LIMIT 50
     """
@@ -45,13 +45,12 @@ def analyze_kernel_summary(conn: sqlite3.Connection) -> Dict[str, Any]:
     kernels = []
     for row in rows:
         kernels.append({
-            'short_name': row[0],
-            'mangled_name': row[1],
-            'call_count': row[2],
-            'total_ms': round(row[3], 2),
-            'avg_ms': round(row[4], 6),
-            'min_ms': round(row[5], 6),
-            'max_ms': round(row[6], 6)
+            'kernel_name': row[0],
+            'call_count': row[1],
+            'total_ms': round(row[2], 2),
+            'avg_ms': round(row[3], 6),
+            'min_ms': round(row[4], 6),
+            'max_ms': round(row[5], 6)
         })
     
     return {'top_kernels': kernels}
@@ -63,13 +62,14 @@ def analyze_wait_flag_ge_kernel(conn: sqlite3.Connection) -> Dict[str, Any]:
     
     query = """
     SELECT 
-        start,
-        end,
-        (end - start) / 1000.0 as duration_us,
-        gridX, gridY, gridZ,
-        blockX, blockY, blockZ
-    FROM CUPTI_ACTIVITY_KIND_KERNEL
-    WHERE shortName LIKE '%wait_flag_ge%'
+        k.start,
+        k.end,
+        (k.end - k.start) / 1000.0 as duration_us,
+        k.gridX, k.gridY, k.gridZ,
+        k.blockX, k.blockY, k.blockZ
+    FROM CUPTI_ACTIVITY_KIND_KERNEL k
+    LEFT JOIN StringIds s ON k.shortName = s.id
+    WHERE s.value LIKE '%wait_flag_ge%'
     ORDER BY duration_us DESC
     """
     
@@ -124,13 +124,14 @@ def analyze_doorbell_operations(conn: sqlite3.Connection) -> Dict[str, Any]:
     for pattern in doorbell_patterns:
         query = f"""
         SELECT 
-            shortName,
+            s.value as kernel_name,
             COUNT(*) as call_count,
-            SUM((end - start) / 1000000.0) as total_ms,
-            AVG((end - start) / 1000000.0) as avg_ms
-        FROM CUPTI_ACTIVITY_KIND_KERNEL
-        WHERE shortName LIKE '{pattern}'
-        GROUP BY shortName
+            SUM((k.end - k.start) / 1000000.0) as total_ms,
+            AVG((k.end - k.start) / 1000000.0) as avg_ms
+        FROM CUPTI_ACTIVITY_KIND_KERNEL k
+        LEFT JOIN StringIds s ON k.shortName = s.id
+        WHERE s.value LIKE '{pattern}'
+        GROUP BY s.value
         """
         
         cursor.execute(query)
