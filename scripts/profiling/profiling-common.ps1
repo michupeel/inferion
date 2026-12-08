@@ -70,7 +70,8 @@ function Test-InferionProfilingPreflight {
     param(
         [Parameter(Mandatory)][object]$Paths,
         [switch]$RequireModel,
-        [switch]$SkipGpuCheck
+        [switch]$SkipGpuCheck,
+        [int]$DeviceId = 0
     )
 
     $errors = @()
@@ -84,18 +85,105 @@ function Test-InferionProfilingPreflight {
         if (-not (Test-Path -LiteralPath $Paths.PromptIds)) { $errors += "prompt ids file not found: $($Paths.PromptIds)" }
     }
 
+
+    # Enforce host memory limits, not just display them.
+    try {
+        $mem = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory -ErrorAction Stop
+
+        $ramGiB = [double]$mem.AvailableMBytes / 1024
+        $commitHeadroomGiB = (
+            [double]$mem.CommitLimit - [double]$mem.CommittedBytes
+        ) / 1GB
+
+        if ($ramGiB -lt 32) {
+            $errors += "Insufficient physical RAM: $ramGiB GiB available; require 32 GiB."
+        }
+
+        if ($commitHeadroomGiB -lt 32) {
+            $errors += "Insufficient commit headroom: $commitHeadroomGiB GiB; require 32 GiB."
+        }
+
+        Write-Host ("  RAM headroom:    {0:N2} GiB" -f $ramGiB)
+        Write-Host ("  Commit headroom: {0:N2} GiB" -f $commitHeadroomGiB)
+
+    } catch {
+        $errors += "Cannot verify host memory headroom: $_"
+    }
+
     if (-not $SkipGpuCheck) {
         $nvsmit = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+
         if (-not $nvsmit) {
             $errors += "nvidia-smi not found; cannot verify GPU state"
         } else {
-            $usedLines = & nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits 2>$null
-            foreach ($line in $usedLines) {
-                $used = 0
-                if ([int]::TryParse($line.Trim(), [ref]$used) -and $used -gt 2048) {
-                    $errors += "GPU memory in use (${used} MiB on a device). Stop the development backend and any inference engine first."
+            $gpuLines = @(
+                & nvidia-smi --query-gpu=index,memory.free,memory.total `
+                    --format=csv,noheader,nounits 2>$null
+            )
+            $gpuExit = $LASTEXITCODE
+
+            if ($gpuExit -ne 0 -or $gpuLines.Count -eq 0) {
+                $errors += "GPU memory query failed"
+            } else {
+                $found = $false
+
+                foreach ($line in $gpuLines) {
+                    $fields = $line -split ","
+
+                    if ($fields.Count -ne 3) {
+                        $errors += "Malformed GPU memory record: $line"
+                        continue
+                    }
+
+                    $index = 0
+                    $free = 0
+                    $total = 0
+
+                    if (
+                        -not [int]::TryParse($fields[0].Trim(), [ref]$index) -or
+                        -not [int]::TryParse($fields[1].Trim(), [ref]$free) -or
+                        -not [int]::TryParse($fields[2].Trim(), [ref]$total)
+                    ) {
+                        $errors += "Unparseable GPU memory record: $line"
+                        continue
+                    }
+
+                    if ($index -eq $DeviceId) {
+                        $found = $true
+
+                        Write-Host "  Target GPU ${index}: ${free}/${total} MiB free"
+
+                        if ($free -lt 20480) {
+                            $errors += "GPU $index has only $free MiB free; require 20480 MiB."
+                        }
+                    }
+                }
+
+                if (-not $found) {
+                    $errors += "Target GPU $DeviceId not found"
                 }
             }
+
+            # WDDM may report graphical applications as compute clients.
+            # Reject known inference executables, not desktop applications.
+            $computeLines = @(
+                & nvidia-smi --query-compute-apps=pid,process_name `
+                    --format=csv,noheader,nounits 2>$null
+            )
+            $computeExit = $LASTEXITCODE
+
+            if ($computeExit -ne 0) {
+                $errors += "GPU process query failed"
+            } else {
+                foreach ($line in $computeLines) {
+                    if ($line -match '(?i)(?:^|[\\/,]\s*)(strata|llama-server|llama-cli|ollama|llama|python|pythonw|lms|lmstudio-backend|vllm|koboldcpp|text-generation-launcher|node)(?:\.exe)?\s*$') {
+                        $errors += "Potential competing compute process: $line"
+                    }
+                }
+            }
+
+            Write-Host "  WDDM desktop GPU clients are permitted."
+            Write-Host "  Maintainer must confirm all inference backends are stopped."
         }
     }
 
@@ -155,7 +243,7 @@ function New-InferionProfilingRunDir {
 function Get-InferionEngineArgs {
     <#
     Builds the reference long-coding engine argument vector (MTP K2/spec 3, no suffix,
-    greedy, benchmark mode = no --stop-eos). Mirrors scripts/prepare-gpu-experiments.ps1
+    greedy, stop at EOS). Mirrors scripts/prepare-gpu-experiments.ps1
     and the archived run mtp-spec3-no-suffix-2026-12-08T12-55-10.
     #>
     param(
@@ -181,9 +269,10 @@ function Get-InferionEngineArgs {
         "--max-new", "$MaxNew",
         "--max-context", "$MaxContext",
         "--gpu", "$DeviceId",
-        "--greedy"
+        "--greedy",
+        "--stop-eos"
     )
-    if (-not $WithoutMtp) { $args += @("--mtp", $Paths.MtpDir) }
+    if (-not $WithoutMtp) { $args += @("--mtp", $Paths.MtpDir, "--draft", "mtp") }
     if ($Paths.PleGguf) { $args += @("--ple-gguf", $Paths.PleGguf) }
     return $args
 }

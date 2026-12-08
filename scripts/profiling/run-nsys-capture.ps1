@@ -43,7 +43,7 @@ if (-not $paths.NsysExe) {
     Write-Host "PREFLIGHT ERROR: Nsight Systems not found. Set NSYS_EXE or install Nsight Systems." -ForegroundColor Red
     exit 1
 }
-if (-not (Test-InferionProfilingPreflight $paths -RequireModel)) { exit 1 }
+if (-not (Test-InferionProfilingPreflight $paths -RequireModel -DeviceId $DeviceId)) { exit 1 }
 
 $engineArgs = Get-InferionEngineArgs -Paths $paths -DeviceId $DeviceId -MaxNew $MaxNew -MaxContext $MaxContext `
     -WithoutMtp:$WithoutMtp

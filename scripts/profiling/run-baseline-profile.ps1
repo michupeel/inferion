@@ -36,7 +36,7 @@ $paths = Resolve-InferionProfilingPaths
 Write-InferionPreflightReport $paths
 
 $requireModel = $true
-if (-not (Test-InferionProfilingPreflight $paths -RequireModel:$requireModel)) { exit 1 }
+if (-not (Test-InferionProfilingPreflight $paths -RequireModel:$requireModel -DeviceId $DeviceId)) { exit 1 }
 
 $engineArgs = Get-InferionEngineArgs -Paths $paths -DeviceId $DeviceId -MaxNew $MaxNew -MaxContext $MaxContext `
     -WithoutMtp:$WithoutMtp

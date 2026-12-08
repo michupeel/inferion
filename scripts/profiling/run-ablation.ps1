@@ -51,7 +51,7 @@ if (-not (Test-Path -LiteralPath $Matrix)) { throw "Ablation matrix not found: $
 $matrix = Get-Content -LiteralPath $Matrix -Raw | ConvertFrom-Json
 
 Write-InferionPreflightReport $paths
-if (-not (Test-InferionProfilingPreflight $paths -RequireModel)) { exit 1 }
+if (-not (Test-InferionProfilingPreflight $paths -RequireModel -DeviceId $DeviceId)) { exit 1 }
 
 # Select experiments.
 $experiments = @($matrix.experiments)

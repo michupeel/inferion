@@ -45,7 +45,7 @@ if (-not $paths.NcuExe) {
     Write-Host "PREFLIGHT ERROR: Nsight Compute not found. Set NCU_EXE or install Nsight Compute." -ForegroundColor Red
     exit 1
 }
-if (-not (Test-InferionProfilingPreflight $paths -RequireModel)) { exit 1 }
+if (-not (Test-InferionProfilingPreflight $paths -RequireModel -DeviceId $DeviceId)) { exit 1 }
 
 $engineArgs = Get-InferionEngineArgs -Paths $paths -DeviceId $DeviceId -MaxNew $MaxNew -MaxContext $MaxContext `
     -WithoutMtp:$WithoutMtp
