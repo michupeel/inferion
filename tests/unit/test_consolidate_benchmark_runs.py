@@ -197,6 +197,8 @@ class TestConsolidatedOutput:
         assert "upstream Strata engine" in consolidated["note"]
 
     def test_output_contains_no_private_paths(self, consolidated):
+        # Assert on path shapes rather than any specific account name, so this test does
+        # not itself embed a user profile fragment.
         text = json.dumps(consolidated)
-        assert "C:\\Users" not in text
-        assert "Michu" not in text
+        assert "C:\\Users\\" not in text
+        assert "/home/" not in text
