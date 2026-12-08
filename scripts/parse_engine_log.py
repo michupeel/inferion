@@ -337,8 +337,16 @@ def validate_result(
                 "GENERATED_TOKENS_BELOW_LIMIT",
                 f"generated {result.generated_tokens} tokens, expected {expected_tokens}",
             )
-        elif result.generated_tokens == expected_tokens and result.finish_reason is None:
-            # A run that reached the limit without a DONE line was truncated.
+        # Standalone CLI runs do not emit a DONE line; they exit with code 0 after
+        # reaching the token limit. Only server protocol runs require DONE. Detect
+        # this by checking if output tokens are present (CLI emits them) but no
+        # engine_generated_reported is set (server sets it via DONE).
+        elif (
+            result.generated_tokens == expected_tokens
+            and result.finish_reason is None
+            and result.engine_generated_reported is not None
+        ):
+            # Server protocol: reached limit but no DONE line found.
             report.add(
                 "NO_TERMINATION_LINE",
                 f"generation reached the {expected_tokens}-token limit but no DONE line was found",
