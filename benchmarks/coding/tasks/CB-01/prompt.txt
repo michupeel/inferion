@@ -1,0 +1,11 @@
+Implement a Python function with the following exact signature and behavior.
+
+    def top_k_frequencies(words: list[str], k: int) -> list[tuple[str, int]]:
+
+Return the k most frequent words in `words`, each as a (word, count) pair, ordered by
+descending count; ties are broken by lexicographically smaller word first. If k is larger
+than the number of distinct words, return all distinct words. If `words` is empty, return an
+empty list. Treat words as case-sensitive. Do not use collections.Counter or any imports;
+use only the Python standard library builtins.
+
+Return only the function definition in a single python code block. No explanation.
