@@ -446,6 +446,9 @@ for detailed configuration and integration notes.
 | [docs/research/VRAM_BUDGET.md](docs/research/VRAM_BUDGET.md) | Memory budget analysis |
 | [docs/research/UPSTREAM_SOURCES.md](docs/research/UPSTREAM_SOURCES.md) | Upstream repository references and pins |
 | [docs/research/MTP_INTEGRATION_REPORT.md](docs/research/MTP_INTEGRATION_REPORT.md) | MTP integration details |
+| [docs/research/UPSTREAM_COMPONENT_INVENTORY.md](docs/research/UPSTREAM_COMPONENT_INVENTORY.md) | Per-component revision, license and integration status |
+| [docs/research/CUDA_RESEARCH_INDEX.md](docs/research/CUDA_RESEARCH_INDEX.md) | Canonical record of every native CUDA experiment and its outcome |
+| [benchmarks/results/consolidated_runs.json](benchmarks/results/consolidated_runs.json) | Machine-readable record of all 15 measured runs |
 | [docs/provenance.json](docs/provenance.json) | Machine-readable component provenance |
 
 ---

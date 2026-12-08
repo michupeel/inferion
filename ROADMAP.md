@@ -103,13 +103,26 @@
 - Establish provenance tracking for all imported components
 
 ### Deliverables
-- Professional README.md with accurate status and capabilities
-- Canonical ROADMAP.md (this document)
-- Updated CHANGELOG.md reflecting actual state
-- Shared production log parser (`scripts/parse_engine_log.py`)
-- Benchmark methodology documentation (`benchmarks/README.md`)
-- Upstream component inventory (`docs/research/UPSTREAM_COMPONENT_INVENTORY.md`)
-- Cleaned scripts (remove hardcoded paths, fix quoting)
+- Professional README.md with accurate status and capabilities — **complete**
+- Canonical ROADMAP.md (this document) — **complete**
+- Updated CHANGELOG.md reflecting actual state — **complete**
+- Shared production log parser (`scripts/parse_engine_log.py`) — **complete**, integrated into
+  `run-inference.ps1` and `benchmark-inference.ps1`; 38 unit tests plus 16 end-to-end cases
+- Benchmark methodology documentation (`benchmarks/README.md`) — **complete**
+- Upstream component inventory (`docs/research/UPSTREAM_COMPONENT_INVENTORY.md`) — **complete**,
+  revisions verified against local clones, licenses read from source
+- Canonical CUDA research index (`docs/research/CUDA_RESEARCH_INDEX.md`) — **complete**
+- Consolidated machine-readable run records
+  (`benchmarks/results/consolidated_runs.json`) — **complete**, all 15 measured runs preserved
+- Cleaned scripts (remove hardcoded paths, fix quoting) — **complete**; no tracked file contains a
+  user-profile path, credential or token
+
+### Outstanding items carried forward
+These are explicitly **not** resolved by Phase 4 and require resources not available to the
+development agent:
+- GPU diagnostic for the IQ4_XS/NVFP4 zero-error anomaly (requires maintainer GPU execution)
+- Determining which PR #8149 optimizations execute in the production binary (Phase 5 static analysis)
+- Corrected benchmark dispatch for warp/unfused variants and batched workloads
 
 ---
 
