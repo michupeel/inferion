@@ -1,0 +1,1125 @@
+{
+  "schema_version": 1,
+  "generated_by": "scripts/consolidate_benchmark_runs.py",
+  "note": "Every record reflects the integrated upstream Strata engine, not original Inferion CUDA kernels. Functional correctness of generated code was not established for any run; output coherence was assessed from inspected excerpts and repetition diagnostics only.",
+  "suites": {
+    "short-coding": {
+      "run_count": 8,
+      "measured_run_count": 8,
+      "decode_tps_min": 150.33,
+      "decode_tps_max": 307.0,
+      "decode_tps_median": 231.31,
+      "description": "Short coding workload (1024 generated tokens) plus a 512-token repetitive suffix baseline"
+    },
+    "long-coding": {
+      "run_count": 7,
+      "measured_run_count": 7,
+      "decode_tps_min": 182.78,
+      "decode_tps_max": 248.48,
+      "decode_tps_median": 243.39,
+      "description": "Long coding workload, 8192 generated tokens"
+    }
+  },
+  "runs": [
+    {
+      "suite_id": "short-coding",
+      "log_file": "baseline-512-2026-12-07T23-03-04.log",
+      "log_sha256": "1ac2af19e78105b7bd8345564b58bf80200c8391b73aff2d8bb94df11354329d",
+      "run_timestamp_local": "2026-12-07T23:03:04",
+      "configuration_label": "repetitive-baseline-no-mtp",
+      "requested_spec_depth": null,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 512,
+        "decode_ms": 1667.7,
+        "decode_tps": 307.0,
+        "prefill_tokens": 29,
+        "prefill_ms": 81.5,
+        "prefill_tps": 355.83,
+        "ttft_ms": 174.5
+      },
+      "speculation": {
+        "rounds": 188,
+        "window": 4,
+        "drafts_accepted": 325,
+        "drafts_proposed": 328,
+        "acceptance_rate": 0.991,
+        "tokens_per_round": 2.73
+      },
+      "suffix_speculation": {
+        "windows": 164,
+        "accepted": 325,
+        "proposed": 328
+      },
+      "mtp": {
+        "active": false,
+        "drafting_ms_per_round": 0.0,
+        "rounds": 0,
+        "prompt_ms": 0.0,
+        "vram_mib": 0.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 7.516,
+        "pool": 0.279,
+        "host": 0.018,
+        "commit": 0.026
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 512,
+        "eos_index": 8
+      },
+      "validation": {
+        "ok": true,
+        "issues": []
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 70
+      }
+    },
+    {
+      "suite_id": "short-coding",
+      "log_file": "coding-1024-2026-12-07T23-05-20.log",
+      "log_sha256": "d9146930e48d9b1281e4ccec092b0782d3ae7fcf0e97f8d79cba8124fd8bf24a",
+      "run_timestamp_local": "2026-12-07T23:05:20",
+      "configuration_label": "suffix-only-baseline",
+      "requested_spec_depth": null,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 1024,
+        "decode_ms": 6811.8,
+        "decode_tps": 150.33,
+        "prefill_tokens": 84,
+        "prefill_ms": 127.6,
+        "prefill_tps": 658.49,
+        "ttft_ms": 216.1
+      },
+      "speculation": {
+        "rounds": 995,
+        "window": 4,
+        "drafts_accepted": 29,
+        "drafts_proposed": 84,
+        "acceptance_rate": 0.345,
+        "tokens_per_round": 1.03
+      },
+      "suffix_speculation": {
+        "windows": 29,
+        "accepted": 29,
+        "proposed": 84
+      },
+      "mtp": {
+        "active": false,
+        "drafting_ms_per_round": 0.0,
+        "rounds": 0,
+        "prompt_ms": 0.0,
+        "vram_mib": 0.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 5.879,
+        "pool": 0.169,
+        "host": 0.089,
+        "commit": 0.001
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 1024,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": true,
+        "issues": []
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 83
+      }
+    },
+    {
+      "suite_id": "short-coding",
+      "log_file": "mtp-iq4nl-spec2-2026-12-08T11-08-38.log",
+      "log_sha256": "d3e0eeefd6e5239610eb5dd70ce64edb521a3a823550e989b6b4a8a0f5705e99",
+      "run_timestamp_local": "2026-12-08T11:08:38",
+      "configuration_label": "mtp-enabled-suffix-enabled",
+      "requested_spec_depth": 2,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 1024,
+        "decode_ms": 4384.3,
+        "decode_tps": 233.56,
+        "prefill_tokens": 84,
+        "prefill_ms": 160.3,
+        "prefill_tps": 523.9,
+        "ttft_ms": 255.2
+      },
+      "speculation": {
+        "rounds": 495,
+        "window": 4,
+        "drafts_accepted": 532,
+        "drafts_proposed": 587,
+        "acceptance_rate": 0.906,
+        "tokens_per_round": 2.07
+      },
+      "suffix_speculation": {
+        "windows": 53,
+        "accepted": 117,
+        "proposed": 146
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 0.971,
+        "rounds": 494,
+        "prompt_ms": 1.0,
+        "vram_mib": 503.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 6.724,
+        "pool": 0.343,
+        "host": 0.037,
+        "commit": 0.02
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 1024,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": true,
+        "issues": []
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 77
+      }
+    },
+    {
+      "suite_id": "short-coding",
+      "log_file": "mtp-iq4nl-spec2-2026-12-08T11-30-27.log",
+      "log_sha256": "6a15f78ed8e20ad0937b264d2cdb2ad8f736238c2d7eb6b7f092d2b08a1edb7d",
+      "run_timestamp_local": "2026-12-08T11:30:27",
+      "configuration_label": "mtp-enabled-suffix-enabled",
+      "requested_spec_depth": 2,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 1024,
+        "decode_ms": 4470.7,
+        "decode_tps": 229.05,
+        "prefill_tokens": 84,
+        "prefill_ms": 117.7,
+        "prefill_tps": 713.43,
+        "ttft_ms": 211.6
+      },
+      "speculation": {
+        "rounds": 527,
+        "window": 4,
+        "drafts_accepted": 497,
+        "drafts_proposed": 537,
+        "acceptance_rate": 0.926,
+        "tokens_per_round": 1.94
+      },
+      "suffix_speculation": {
+        "windows": 6,
+        "accepted": 11,
+        "proposed": 17
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 0.939,
+        "rounds": 526,
+        "prompt_ms": 0.6,
+        "vram_mib": 503.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 6.54,
+        "pool": 0.255,
+        "host": 0.036,
+        "commit": 0.024
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 1024,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": true,
+        "issues": []
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 78
+      }
+    },
+    {
+      "suite_id": "short-coding",
+      "log_file": "mtp-iq4nl-spec3-2026-12-08T11-21-40.log",
+      "log_sha256": "5ad9b68a3f22b29e51568a946d353102751ded936ce7d44b9442f8e165b96526",
+      "run_timestamp_local": "2026-12-08T11:21:40",
+      "configuration_label": "mtp-enabled-suffix-enabled",
+      "requested_spec_depth": 3,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 1024,
+        "decode_ms": 4140.7,
+        "decode_tps": 247.3,
+        "prefill_tokens": 84,
+        "prefill_ms": 108.1,
+        "prefill_tps": 777.03,
+        "ttft_ms": 202.5
+      },
+      "speculation": {
+        "rounds": 393,
+        "window": 5,
+        "drafts_accepted": 632,
+        "drafts_proposed": 801,
+        "acceptance_rate": 0.789,
+        "tokens_per_round": 2.61
+      },
+      "suffix_speculation": {
+        "windows": 27,
+        "accepted": 60,
+        "proposed": 71
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 1.681,
+        "rounds": 392,
+        "prompt_ms": 0.9,
+        "vram_mib": 504.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 7.494,
+        "pool": 0.439,
+        "host": 0.027,
+        "commit": 0.029
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 1024,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": true,
+        "issues": []
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 76
+      }
+    },
+    {
+      "suite_id": "short-coding",
+      "log_file": "mtp-iq4nl-spec4-2026-12-08T11-24-43.log",
+      "log_sha256": "610de966f3d720e7830f9fefa122c3347dffff60897230405dc7e4e43276874b",
+      "run_timestamp_local": "2026-12-08T11:24:43",
+      "configuration_label": "mtp-enabled-suffix-enabled",
+      "requested_spec_depth": 4,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 1024,
+        "decode_ms": 4214.3,
+        "decode_tps": 242.98,
+        "prefill_tokens": 84,
+        "prefill_ms": 133.8,
+        "prefill_tps": 628.01,
+        "ttft_ms": 230.7
+      },
+      "speculation": {
+        "rounds": 345,
+        "window": 6,
+        "drafts_accepted": 679,
+        "drafts_proposed": 1045,
+        "acceptance_rate": 0.65,
+        "tokens_per_round": 2.97
+      },
+      "suffix_speculation": {
+        "windows": 52,
+        "accepted": 134,
+        "proposed": 169
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 2.411,
+        "rounds": 344,
+        "prompt_ms": 0.6,
+        "vram_mib": 504.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 8.267,
+        "pool": 0.501,
+        "host": 0.025,
+        "commit": 0.042
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 1024,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": true,
+        "issues": []
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 75
+      }
+    },
+    {
+      "suite_id": "short-coding",
+      "log_file": "mtp-iq4nl-spec5-2026-12-08T11-27-43.log",
+      "log_sha256": "6265fb9f70bbbbc7827222a89dba18a8480e21d95a3538b5c29f940db675ef11",
+      "run_timestamp_local": "2026-12-08T11:27:43",
+      "configuration_label": "mtp-enabled-suffix-enabled",
+      "requested_spec_depth": 5,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 1024,
+        "decode_ms": 4934.4,
+        "decode_tps": 207.52,
+        "prefill_tokens": 84,
+        "prefill_ms": 162.1,
+        "prefill_tps": 518.05,
+        "ttft_ms": 252.7
+      },
+      "speculation": {
+        "rounds": 347,
+        "window": 7,
+        "drafts_accepted": 677,
+        "drafts_proposed": 1386,
+        "acceptance_rate": 0.488,
+        "tokens_per_round": 2.95
+      },
+      "suffix_speculation": {
+        "windows": 22,
+        "accepted": 49,
+        "proposed": 90
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 3.245,
+        "rounds": 346,
+        "prompt_ms": 0.6,
+        "vram_mib": 504.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 9.381,
+        "pool": 0.538,
+        "host": 0.021,
+        "commit": 0.021
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 1024,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": true,
+        "issues": []
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 77
+      }
+    },
+    {
+      "suite_id": "short-coding",
+      "log_file": "mtp-iq4nl-spec6-2026-12-08T11-29-12.log",
+      "log_sha256": "39e0974a573dfd99873655404a1b1210d15dfcf84acc21cd609b63f84a9684eb",
+      "run_timestamp_local": "2026-12-08T11:29:12",
+      "configuration_label": "mtp-enabled-suffix-enabled",
+      "requested_spec_depth": 6,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 1024,
+        "decode_ms": 5756.2,
+        "decode_tps": 177.9,
+        "prefill_tokens": 84,
+        "prefill_ms": 108.5,
+        "prefill_tps": 774.54,
+        "ttft_ms": 196.7
+      },
+      "speculation": {
+        "rounds": 363,
+        "window": 8,
+        "drafts_accepted": 662,
+        "drafts_proposed": 1809,
+        "acceptance_rate": 0.366,
+        "tokens_per_round": 2.82
+      },
+      "suffix_speculation": {
+        "windows": 12,
+        "accepted": 35,
+        "proposed": 59
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 3.91,
+        "rounds": 362,
+        "prompt_ms": 0.7,
+        "vram_mib": 505.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 10.197,
+        "pool": 0.609,
+        "host": 0.018,
+        "commit": 0.025
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 1024,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": true,
+        "issues": []
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 77
+      }
+    },
+    {
+      "suite_id": "long-coding",
+      "log_file": "mtp-spec2-2026-12-08T12-52-38.log",
+      "log_sha256": "a407115d8df7f90c1bc52b1866333469c51708fcc574b8fc5009c6c3ebaf4feb",
+      "run_timestamp_local": "2026-12-08T12:52:38",
+      "configuration_label": "mtp-enabled-suffix-enabled",
+      "requested_spec_depth": 2,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 8192,
+        "decode_ms": 33658.2,
+        "decode_tps": 243.39,
+        "prefill_tokens": 513,
+        "prefill_ms": 334.7,
+        "prefill_tps": 1532.49,
+        "ttft_ms": 426.3
+      },
+      "speculation": {
+        "rounds": 3661,
+        "window": 4,
+        "drafts_accepted": 4531,
+        "drafts_proposed": 5131,
+        "acceptance_rate": 0.883,
+        "tokens_per_round": 2.24
+      },
+      "suffix_speculation": {
+        "windows": 736,
+        "accepted": 1741,
+        "proposed": 2207
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 0.964,
+        "rounds": 3660,
+        "prompt_ms": 3.3,
+        "vram_mib": 537.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 7.25,
+        "pool": 0.231,
+        "host": 0.035,
+        "commit": 0.021
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 8192,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "NO_TERMINATION_LINE",
+            "message": "generation reached the 8192-token limit but no DONE line was found"
+          }
+        ]
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 127
+      }
+    },
+    {
+      "suite_id": "long-coding",
+      "log_file": "mtp-spec3-2026-12-08T12-47-34.log",
+      "log_sha256": "d6ac53ee50f1e8c411ffaa9fdaf3c77a69071d997b242c63bc28f8064f7199a6",
+      "run_timestamp_local": "2026-12-08T12:47:34",
+      "configuration_label": "mtp-enabled-suffix-enabled",
+      "requested_spec_depth": 3,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 8192,
+        "decode_ms": 32968.5,
+        "decode_tps": 248.48,
+        "prefill_tokens": 513,
+        "prefill_ms": 349.6,
+        "prefill_tps": 1467.3,
+        "ttft_ms": 481.7
+      },
+      "speculation": {
+        "rounds": 3065,
+        "window": 5,
+        "drafts_accepted": 5127,
+        "drafts_proposed": 6201,
+        "acceptance_rate": 0.827,
+        "tokens_per_round": 2.67
+      },
+      "suffix_speculation": {
+        "windows": 78,
+        "accepted": 195,
+        "proposed": 229
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 1.708,
+        "rounds": 3064,
+        "prompt_ms": 3.8,
+        "vram_mib": 537.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 7.892,
+        "pool": 0.278,
+        "host": 0.047,
+        "commit": 0.024
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 8192,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "NO_TERMINATION_LINE",
+            "message": "generation reached the 8192-token limit but no DONE line was found"
+          }
+        ]
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 117
+      }
+    },
+    {
+      "suite_id": "long-coding",
+      "log_file": "mtp-spec3-no-suffix-2026-12-08T12-55-10.log",
+      "log_sha256": "13151a06f0df87d5477f68478b4b2c9c32c9bb98e83ec2645b9d073aa70f62ee",
+      "run_timestamp_local": "2026-12-08T12:55:10",
+      "configuration_label": "mtp-enabled-suffix-disabled",
+      "requested_spec_depth": 3,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 8192,
+        "decode_ms": 33181.3,
+        "decode_tps": 246.89,
+        "prefill_tokens": 513,
+        "prefill_ms": 339.3,
+        "prefill_tps": 1511.87,
+        "ttft_ms": 430.7
+      },
+      "speculation": {
+        "rounds": 3093,
+        "window": 3,
+        "drafts_accepted": 5101,
+        "drafts_proposed": 6184,
+        "acceptance_rate": 0.825,
+        "tokens_per_round": 2.65
+      },
+      "suffix_speculation": {
+        "windows": 0,
+        "accepted": 0,
+        "proposed": 0
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 1.724,
+        "rounds": 3092,
+        "prompt_ms": 3.0,
+        "vram_mib": 536.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 7.871,
+        "pool": 0.266,
+        "host": 0.031,
+        "commit": 0.031
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 8192,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "NO_TERMINATION_LINE",
+            "message": "generation reached the 8192-token limit but no DONE line was found"
+          }
+        ]
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 113
+      }
+    },
+    {
+      "suite_id": "long-coding",
+      "log_file": "mtp-spec3-no-suffix-2026-12-08T13-04-17.log",
+      "log_sha256": "394c09ee821806101f5a13a921ba4d79b0aa22a86012c9a4a2890f4addb01390",
+      "run_timestamp_local": "2026-12-08T13:04:17",
+      "configuration_label": "mtp-enabled-suffix-disabled",
+      "requested_spec_depth": 3,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 8192,
+        "decode_ms": 33002.3,
+        "decode_tps": 248.23,
+        "prefill_tokens": 513,
+        "prefill_ms": 395.4,
+        "prefill_tps": 1297.39,
+        "ttft_ms": 486.4
+      },
+      "speculation": {
+        "rounds": 3090,
+        "window": 3,
+        "drafts_accepted": 5104,
+        "drafts_proposed": 6178,
+        "acceptance_rate": 0.826,
+        "tokens_per_round": 2.65
+      },
+      "suffix_speculation": {
+        "windows": 0,
+        "accepted": 0,
+        "proposed": 0
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 1.729,
+        "rounds": 3089,
+        "prompt_ms": 3.0,
+        "vram_mib": 536.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 7.849,
+        "pool": 0.25,
+        "host": 0.025,
+        "commit": 0.036
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 8192,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "NO_TERMINATION_LINE",
+            "message": "generation reached the 8192-token limit but no DONE line was found"
+          }
+        ]
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 113
+      }
+    },
+    {
+      "suite_id": "long-coding",
+      "log_file": "mtp-spec4-2026-12-08T12-50-55.log",
+      "log_sha256": "63f58f7ab46858137db9d51a588737696ea6e695a37a341c58ca0b9470b52b31",
+      "run_timestamp_local": "2026-12-08T12:50:55",
+      "configuration_label": "mtp-enabled-suffix-enabled",
+      "requested_spec_depth": 4,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 8192,
+        "decode_ms": 34715.8,
+        "decode_tps": 235.97,
+        "prefill_tokens": 513,
+        "prefill_ms": 337.6,
+        "prefill_tps": 1519.71,
+        "ttft_ms": 427.4
+      },
+      "speculation": {
+        "rounds": 2759,
+        "window": 6,
+        "drafts_accepted": 5433,
+        "drafts_proposed": 8573,
+        "acceptance_rate": 0.634,
+        "tokens_per_round": 2.97
+      },
+      "suffix_speculation": {
+        "windows": 311,
+        "accepted": 975,
+        "proposed": 1232
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 2.474,
+        "rounds": 2758,
+        "prompt_ms": 3.5,
+        "vram_mib": 538.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 8.829,
+        "pool": 0.345,
+        "host": 0.039,
+        "commit": 0.037
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 8192,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "NO_TERMINATION_LINE",
+            "message": "generation reached the 8192-token limit but no DONE line was found"
+          }
+        ]
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 113
+      }
+    },
+    {
+      "suite_id": "long-coding",
+      "log_file": "mtp-spec4-no-suffix-2026-12-08T13-06-06.log",
+      "log_sha256": "bf7bcee136398681da903e0bcb369bb064c80c02eb11de00052a32a3637d6a34",
+      "run_timestamp_local": "2026-12-08T13:06:06",
+      "configuration_label": "mtp-enabled-suffix-disabled",
+      "requested_spec_depth": 4,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 8192,
+        "decode_ms": 34759.3,
+        "decode_tps": 235.68,
+        "prefill_tokens": 513,
+        "prefill_ms": 344.7,
+        "prefill_tps": 1488.05,
+        "ttft_ms": 435.9
+      },
+      "speculation": {
+        "rounds": 2809,
+        "window": 4,
+        "drafts_accepted": 5384,
+        "drafts_proposed": 8424,
+        "acceptance_rate": 0.639,
+        "tokens_per_round": 2.92
+      },
+      "suffix_speculation": {
+        "windows": 0,
+        "accepted": 0,
+        "proposed": 0
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 2.492,
+        "rounds": 2808,
+        "prompt_ms": 3.0,
+        "vram_mib": 537.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 8.715,
+        "pool": 0.305,
+        "host": 0.021,
+        "commit": 0.032
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 8192,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "NO_TERMINATION_LINE",
+            "message": "generation reached the 8192-token limit but no DONE line was found"
+          }
+        ]
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 108
+      }
+    },
+    {
+      "suite_id": "long-coding",
+      "log_file": "no-mtp-2026-12-08T13-08-08.log",
+      "log_sha256": "c221f1cf8ff74ede5cf157dcd355e5cc035c4f4c85aef09ba23ac79b43cb2c98",
+      "run_timestamp_local": "2026-12-08T13:08:08",
+      "configuration_label": "mtp-disabled-suffix-enabled",
+      "requested_spec_depth": null,
+      "architecture": {
+        "arch": "sm_86",
+        "name": "Ampere"
+      },
+      "measurements": {
+        "generated_tokens": 8192,
+        "decode_ms": 44818.6,
+        "decode_tps": 182.78,
+        "prefill_tokens": 513,
+        "prefill_ms": 398.1,
+        "prefill_tps": 1288.75,
+        "ttft_ms": 486.8
+      },
+      "speculation": {
+        "rounds": 5681,
+        "window": 4,
+        "drafts_accepted": 2511,
+        "drafts_proposed": 5108,
+        "acceptance_rate": 0.492,
+        "tokens_per_round": 1.44
+      },
+      "suffix_speculation": {
+        "windows": 1704,
+        "accepted": 2511,
+        "proposed": 5108
+      },
+      "mtp": {
+        "active": false,
+        "drafting_ms_per_round": 0.0,
+        "rounds": 0,
+        "prompt_ms": 0.0,
+        "vram_mib": 0.0
+      },
+      "verify_window_ms": {
+        "wait_for_rings": 6.924,
+        "pool": 0.177,
+        "host": 0.065,
+        "commit": 0.01
+      },
+      "termination": {
+        "finish_reason": null,
+        "engine_generated_reported": null,
+        "output_token_count": 8192,
+        "eos_index": -1
+      },
+      "validation": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "NO_TERMINATION_LINE",
+            "message": "generation reached the 8192-token limit but no DONE line was found"
+          }
+        ]
+      },
+      "unknown_fields": [
+        "gpu_clock_mhz",
+        "gpu_power_limit_w",
+        "driver_version",
+        "cuda_version",
+        "strata_binary_sha256",
+        "engine_commit_at_run_time"
+      ],
+      "provenance": {
+        "repository_head_at_consolidation": "f29166f9609c8143e0a6e6626d4bc01f09fe45de",
+        "consolidated_at_utc": "2026-12-08T12:35:01+00:00",
+        "source_log_encoding": "utf-16-le",
+        "log_line_count": 156
+      }
+    }
+  ]
+}

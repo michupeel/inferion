@@ -1,97 +1,564 @@
 # Inferion
 
-**Status: Experimental / Research Phase**
+**Experimental CUDA inference research for Qwen4-35B-A3B on consumer GPUs.**
 
-High-performance LLM inference. Built for consumer GPUs.
+Inferion is a research and engineering project targeting high-throughput LLM
+inference of the Qwen4-35B-A3B Mixture-of-Experts model on NVIDIA Ampere
+hardware (RTX 3090, SM86). The project integrates, studies, and extends
+existing open-source inference engines — it is not a clean-room implementation.
 
-## Overview
+> **Status: Research / Experimental Phase**
+>
+> This project does not claim production readiness, functional correctness of
+> generated output, or guaranteed numerical parity. All benchmark results
+> reflect the integrated upstream Strata engine, not original Inferion CUDA
+> kernels. The 300 tok/s target remains unachieved on representative workloads.
 
-Inferion is an independent research and engineering effort to port and optimize the Qwen4-35B-A3B inference pipeline for NVIDIA Ampere GPUs (RTX 3090, SM86) and mixed Ampere–Blackwell multi-GPU setups. The project studies, adapts, integrates, and extends existing open-source implementations — it is not a clean-room implementation. Inferion is not officially affiliated with NVIDIA, Qwen, qwengine, or Strata.
+---
 
-### Key Research Areas
+## Table of Contents
 
-- **SM86 Kernel Porting**: Adapting Blackwell-specific CUDA kernels (NVFP4, FP8 MMA, PDL) to Ampere-compatible software fallbacks
-- **Heterogeneous Multi-GPU**: Layer-split inference across GPUs of different architectures without P2P
-- **Speculative Decoding**: DFlash2 block-diffusion drafter and MTP draft layer optimization for Ampere
-- **Memory Management**: Expert cache tuning, PLE table mmap strategies, and KV cache quantization under constrained VRAM
+1. [Motivation and Vision](#motivation-and-vision)
+2. [Current Development Status](#current-development-status)
+3. [Verified Capabilities](#verified-capabilities)
+4. [Hardware Requirements](#hardware-requirements)
+5. [Supported Model and Quantization](#supported-model-and-quantization)
+6. [Architecture Overview](#architecture-overview)
+7. [Reproducible Benchmark Results](#reproducible-benchmark-results)
+8. [Build Prerequisites](#build-prerequisites)
+9. [Installation and Model Preparation](#installation-and-model-preparation)
+10. [Quick-Start Inference](#quick-start-inference)
+11. [MTP Configuration](#mtp-configuration)
+12. [Documentation Index](#documentation-index)
+13. [Roadmap](#roadmap)
+14. [Contributing](#contributing)
+15. [Upstream Acknowledgments](#upstream-acknowledgments)
+16. [Licensing and Provenance](#licensing-and-provenance)
 
-## Current State
+---
 
-This project is in the **Discovery phase**. No end-to-end inference implementation exists yet. The following artifacts document the architectural analysis:
+## Motivation and Vision
 
-- [DISCOVERY.md](docs/research/DISCOVERY.md) — Full codebase audit and Blackwell dependency mapping
-- [KERNEL_COMPATIBILITY_MATRIX.md](docs/research/KERNEL_COMPATIBILITY_MATRIX.md) — SM86 compatibility for 38 kernel components
-- [STRATA_PR8149_ANALYSIS.md](docs/research/STRATA_PR8149_ANALYSIS.md) — Analysis of Strata PR #8149 SM86 solutions
-- [AMPERE_PORT_ARCHITECTURE.md](docs/architecture/AMPERE_PORT_ARCHITECTURE.md) — Five candidate port architectures
-- [VRAM_BUDGET.md](docs/research/VRAM_BUDGET.md) — Memory budget analysis per architecture option
-- [LICENSE_COMPATIBILITY.md](docs/research/LICENSE_COMPATIBILITY.md) — Apache-2.0 / MIT compatibility verification
-- [BENCHMARK_PROTOCOL.md](docs/research/BENCHMARK_PROTOCOL.md) — Reproducible benchmark methodology
-- [IMPLEMENTATION_ROADMAP.md](docs/roadmap/IMPLEMENTATION_ROADMAP.md) — Phased implementation plan
+Consumer GPUs offer substantial memory bandwidth at accessible price points,
+but lack the specialized hardware instructions (NVFP4, FP8 MMA, PDL) available
+on datacenter accelerators. Inferion explores whether a carefully engineered
+software stack can extract maximum inference throughput from consumer Ampere
+hardware for modern Mixture-of-Experts models.
 
-## Target Hardware
+**Long-term vision:**
 
-| GPU | Architecture | VRAM | Bandwidth | Status |
-|-----|-------------|------|-----------|--------|
-| RTX 3090 | Ampere SM86 | 24 GB GDDR6X | 936 GB/s | Primary target |
-| RTX 5060 Ti | Blackwell SM120 | 16 GB GDDR7 | ~448 GB/s | Secondary / multi-GPU |
+- Demonstrate that RTX 3090-class GPUs can serve large MoE models at practical
+  token generation rates through software optimization alone
+- Contribute validated SM86-compatible kernel implementations back to the
+  open-source ecosystem
+- Establish reproducible benchmark methodology for consumer GPU inference
+- Enable heterogeneous multi-GPU setups (Ampere + Blackwell) for expanded
+  expert capacity without P2P requirements
 
-## Model
+Inferion is not affiliated with NVIDIA, Alibaba Cloud / Qwen team, qwengine,
+or Strata. It is an independent research effort.
 
-Qwen4-35B-A3B (`qwen4_moe` architecture):
-- 40 decoder layers (30 GDN + 10 QSA)
-- 256 NVFP4 routed experts per layer, top-8 softmax routing
-- Hidden size 2048, 4 gated-residual streams, vocab 248,320
+---
 
-## Acknowledgements & Upstream Projects
+## Current Development Status
 
-Inferion is an independently maintained project that studies, adapts, integrates, and extends existing open-source implementations. It is **not** a clean-room implementation. We gratefully acknowledge the following upstream projects and contributors whose work made this research possible:
+| Phase | Description | Status |
+|-------|-------------|--------|
+| 0 | CUDA Kernel Research (SM86 kernel lab) | Completed — research artifacts only |
+| 1 | Native Model Inference (first token on RTX 3090) | **Completed** |
+| 2 | Performance Baseline | **Completed** |
+| 3 | Native MTP Integration and Sweep | **Completed** |
+| 4 | Repository Consolidation | **In Progress** |
+| 5 | Upstream Research & CUDA Profiling | Planned |
+| 6 | Inferion Native Performance Optimizations | Planned |
 
-### qwengine (Apache-2.0)
-- **Author:** satellitedown
-- **Repository:** https://github.com/satellitedown/qwengine
-- **Pinned commit:** `93bb63a8dc88311b7d2fa682ee0d9b8169db8065` (main)
-- qwengine is itself derived from fngine, ingine, Cinference (derived from NInfer). See qwengine/NOTICE for full attribution.
-- Inferion draws architectural inspiration from qwengine's inference pipeline, kernel architecture, DFlash2 speculative decoding, GDN recurrent layers, QSA sparse attention, and MoE routing.
+### What the current results represent
 
-### Strata (MIT)
+All verified throughput numbers in this document were measured using the
+**integrated upstream Strata GGUF engine** (version 0.1.75.0, pinned at
+commit `a653051ae`). These are **not** the result of original Inferion CUDA
+kernels. The Inferion kernel lab (Phase 0) produced research artifacts that
+are not integrated into the production inference path.
+
+Inferion's contribution to date is:
+- Build integration and packaging of Strata q4lite for SM86
+- MTP artifact preparation and configuration sweep infrastructure
+- Benchmark methodology, log parsing, and reproducibility tooling
+- Architectural analysis and kernel compatibility mapping
+
+---
+
+## Verified Capabilities
+
+All results below are **VERIFIED** by direct measurement on the documented
+hardware. Evidence classification follows project governance rules.
+
+| Capability | Status | Evidence |
+|------------|--------|----------|
+| Model loading (Qwen4-35B-A3B GGUF) | VERIFIED | Successful inference runs |
+| Token generation with EOS handling | VERIFIED | Coherent output observed |
+| Baseline decode throughput | VERIFIED | 150.33 tok/s measured |
+| MTP speculative decoding (K1–K2) | VERIFIED | Draft acceptance confirmed |
+| Long coding benchmark (8192 tokens) | VERIFIED | 248.48 tok/s peak measured |
+| Prefill throughput | VERIFIED | 658.49 tok/s measured |
+| Functional correctness of output | **NOT ESTABLISHED** | No controlled quality study |
+| Numerical parity (greedy bit-exact) | NOT TESTED | Planned for Phase 5 |
+| Production readiness | NO | Research project |
+
+---
+
+## Hardware Requirements
+
+### Primary Target (all verified benchmarks)
+
+| Component | Specification |
+|-----------|---------------|
+| GPU | NVIDIA RTX 3090, 24 GiB GDDR6X |
+| Architecture | SM86 (Ampere) |
+| Memory Bandwidth | 936 GB/s |
+| System RAM | ≥ 32 GiB (64 GiB recommended for expert tiering) |
+| Storage | ~20 GiB free for model artifacts |
+
+### Secondary Target (not yet benchmarked end-to-end)
+
+| Component | Specification |
+|-----------|---------------|
+| GPU | NVIDIA RTX 5060 Ti, 16 GiB GDDR7 |
+| Architecture | SM120 (Blackwell) |
+| Role | Heterogeneous multi-GPU research (Phase 8) |
+
+### Software Environment (verified configuration)
+
+| Component | Version |
+|-----------|---------|
+| OS | Windows 11 |
+| CUDA Toolkit | 13.0 |
+| Compiler | MSVC 19.50 (Visual Studio BuildTools) |
+| CMake | ≥ 3.18 |
+| Ninja | Latest |
+
+---
+
+## Supported Model and Quantization
+
+### Model: Qwen4-35B-A3B
+
+Architecture type: `qwen4_moe`
+
+| Parameter | Value |
+|-----------|-------|
+| Decoder layers | 40 (30 GDN + 10 QSA) |
+| Routed experts per layer | 256 NVFP4, top-8 softmax routing |
+| Hidden size | 2048 |
+| Gated-residual streams | 4 |
+| Vocabulary size | 248,320 |
+
+### Quantization Status
+
+| Format | Status | Notes |
+|--------|--------|-------|
+| Unsloth UD-Q4_K_S (GGUF) | **Verified** | Used in all benchmarks |
+| Native MMVQ (IQ4_XS, Q6_K) | Build verified | Parity testing pending GPU access |
+| NVFP4 GPTQ | Research only | Software decode on SM86 |
+| FP16 / BF16 | Not tested | Memory constraints |
+
+Model weights are **not included** in this repository and must be obtained
+separately under their respective licenses.
+
+---
+
+## Architecture Overview
+
+```mermaid
+graph TD
+    subgraph User Interface
+        CLI[Inferion CLI Scripts]
+        LOG[Log Parser<br/>parse_engine_log.py]
+    end
+
+    subgraph Inferion Integration Layer
+        BUILD[CMake Build System<br/>StrataQ4Lite.cmake]
+        PREP[Model Preparation<br/>prepare-model.ps1]
+        BENCH[Benchmark Infrastructure<br/>run-inference.ps1]
+    end
+
+    subgraph Upstream Strata Engine [v0.1.75.0]
+        Q4LITE[q4lite Core<br/>Model Loading + GGUF Reader]
+        GEMV[Quantized GEMV/MMVQ<br/>IQ4_XS, Q6_K, Q8_0]
+        GDN[GDN Recurrent Layers<br/>30 layers]
+        QSA[QSA Sparse Attention<br/>10 layers]
+        MOE[MoE Expert Routing<br/>256 experts top-8]
+        MTP[MTP Speculative Decoding<br/>Draft + Verify]
+        KV[KV Cache + State<br/>Elastic Memory]
+    end
+
+    subgraph Hardware
+        GPU[NVIDIA RTX 3090<br/>SM86, 24 GiB]
+    end
+
+    subgraph Research Artifacts [Not Integrated]
+        KLAB[Inferion Kernel Lab<br/>FP16 Q8_0 Q4_K Q6_K NVFP4 GEMV]
+    end
+
+    CLI --> BUILD
+    PREP --> Q4LITE
+    BENCH --> CLI
+    LOG --> BENCH
+
+    BUILD --> Q4LITE
+    Q4LITE --> GEMV
+    Q4LITE --> GDN
+    Q4LITE --> QSA
+    Q4LITE --> MOE
+    Q4LITE --> MTP
+    Q4LITE --> KV
+
+    GEMV --> GPU
+    GDN --> GPU
+    QSA --> GPU
+    MOE --> GPU
+    MTP --> GPU
+    KV --> GPU
+
+    KLAB -.->|Not in inference path| GPU
+```
+
+**Legend:**
+- Blue-highlighted subgraphs: Inferion-owned integration and tooling
+- Unstyled boxes: Upstream Strata engine components (MIT license)
+- Dashed box: Research artifacts not integrated into the inference path
+
+---
+
+## Reproducible Benchmark Results
+
+All measurements performed on RTX 3090 with the integrated upstream Strata
+engine. See [benchmarks/README.md](benchmarks/README.md) for full methodology.
+
+### Short Coding Benchmark (1024 tokens generated, 84-token prompt)
+
+| Configuration | Decode tok/s | Source |
+|---------------|-------------:|--------|
+| No MTP, suffix enabled (baseline) | 150.33 | Upstream Strata engine |
+| MTP K1, spec=2 | 233.56 | Upstream Strata engine |
+| MTP K2, spec=3 | 247.30 | Upstream Strata engine |
+
+### Long Coding Benchmark (8192 tokens generated, 16384 context)
+
+| Configuration | Decode tok/s | Drafts Accepted/Proposed | Source |
+|---------------|-------------:|-------------------------:|--------|
+| No MTP, suffix enabled (baseline) | 182.78 | 2511 / 5108 | Upstream Strata engine |
+| **MTP K2 + suffix** | **248.48** | 5127 / 6201 | Upstream Strata engine |
+| MTP K2, no suffix (mean) | 247.56 | — | Upstream Strata engine |
+
+### Key Observations
+
+- Best measured throughput: **248.48 tok/s** (MTP K2 + suffix, long coding)
+- Improvement over baseline: **+35.94%** (from 182.78 tok/s)
+- Prefill throughput: 658.49 tok/s (84 tokens in 127.6 ms)
+- K2 is currently the strongest measured draft configuration
+
+### Important Distinctions
+
+| Category | Description |
+|----------|-------------|
+| Upstream Strata performance | All tok/s numbers above — achieved by the pinned Strata engine |
+| Inferion integration work | Build system, MTP setup, benchmark tooling, log parsing |
+| Inferion experimental kernels | Kernel lab artifacts — **not** reflected in any throughput number |
+
+### Target Not Yet Achieved
+
+The project's stated target of **300 fresh tokens/s** on representative
+coding workloads remains unachieved. The gap from 248.48 tok/s requires
+~21% improvement through profiling-guided optimization (Phase 6).
+
+---
+
+## Build Prerequisites
+
+### Required
+
+| Dependency | Minimum Version | Notes |
+|------------|-----------------|-------|
+| NVIDIA GPU | SM86 (RTX 3090) | Required for inference |
+| CUDA Toolkit | 12.0+ (verified: 13.0) | Must include nvcc |
+| C++ Compiler | MSVC 19.30+ or GCC 11+ | C++20 support required |
+| CMake | 3.18 | Build system |
+| Ninja | Any recent | Generator for CMake |
+| Python | 3.10+ | Tooling and log parsing |
+
+### Optional
+
+| Dependency | Purpose |
+|------------|---------|
+| NVIDIA Nsight Systems | Profiling (Phase 5) |
+| NVIDIA Nsight Compute | Kernel analysis (Phase 5) |
+
+### Verified Build Configuration
+
+The verified build uses CUDA 13.0 with MSVC 19.50. This pairing requires an
+explicit NVCC version-guard override:
+
+```
+-DCMAKE_CUDA_FLAGS=--allow-unsupported-compiler
+```
+
+---
+
+## Installation and Model Preparation
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/michupeel/inferion.git
+cd inferion
+```
+
+### 2. Obtain Upstream Dependencies
+
+The project requires pinned upstream references (not vendored by default):
+
+- **Strata** at commit `a653051aedbb93dd99473d8bbc6ad23461bb65f6` (pr8149 branch)
+- **qwengine** at commit `93bb63a8dc88311b7d2fa682ee0d9b8169db8065` (main branch)
+
+Place these checkouts in the repository root as `Strata/` and `qwengine/`.
+See [docs/research/UPSTREAM_SOURCES.md](docs/research/UPSTREAM_SOURCES.md) for
+full acquisition instructions.
+
+### 3. Build the Engine
+
+```powershell
+# Windows (verified configuration)
+.\scripts\build.bat -DINFERION_ENABLE_STRATA_Q4LITE=ON -DINFERION_STRATA_MMVQ=ON
+
+# Run CPU-only tests
+ctest --test-dir build-recovery --output-on-failure
+```
+
+Set `INFERION_MSVC_PATH` if your MSVC installation is not at the default
+location. Set `INFERION_BUILD_DIR` to override the output directory.
+
+### 4. Prepare Model Artifacts
+
+Model weights are **not included**. Obtain Qwen4-35B-A3B GGUF files separately
+(e.g., from Unsloth or other quantization providers).
+
+```powershell
+# Inspect and validate model files (CPU-only, no conversion)
+.\scripts\prepare-model.ps1 -ModelDir "path\to\Qwen4-35B-A3B-GGUF"
+
+# Full conversion (requires stopping any active inference backend first)
+.\scripts\prepare-model.ps1 -ModelDir "path\to\Qwen4-35B-A3B-GGUF" -Convert
+```
+
+The preparation script validates headers, checks disk/RAM headroom, and
+reports the exact commands for full conversion. It never executes GPU workloads.
+
+### 5. Prepare MTP Artifact (Optional)
+
+For speculative decoding with Multi-Token Prediction:
+
+```powershell
+.\scripts\prepare-mtp-artifact.ps1
+```
+
+---
+
+## Quick-Start Inference
+
+### Basic Inference
+
+```powershell
+.\scripts\run-inference.ps1 `
+    -ModelPath "path\to\prepared-model" `
+    -Prompt "Write a Python function to sort a list." `
+    -MaxTokens 256 `
+    -ContextSize 4096
+```
+
+The script performs CPU-only preflight checks (memory, artifact validation)
+before requesting explicit confirmation for GPU execution.
+
+### Benchmark Mode
+
+For fixed-length generation without early EOS termination:
+
+```powershell
+.\scripts\run-inference.ps1 `
+    -ModelPath "path\to\prepared-model" `
+    -Prompt "Write a comprehensive async HTTP client." `
+    -MaxTokens 8192 `
+    -ContextSize 16384 `
+    -BenchmarkMode
+```
+
+### Parse Results
+
+```powershell
+python scripts/parse_engine_log.py inference-output.log
+```
+
+---
+
+## MTP Configuration
+
+Multi-Token Prediction (MTP) enables speculative decoding by generating draft
+tokens with a lightweight sidecar model, then verifying them against the main
+model in parallel.
+
+### Verified Configurations
+
+| Parameter | Best Measured Value | Notes |
+|-----------|---------------------|-------|
+| Draft depth (K) | 2 | Strongest configuration tested |
+| Speculation width | 3 | Used with K2 in benchmarks |
+| Suffix drafter | Enabled | Additional throughput gain |
+| Draft acceptance rate | Up to 92.6% | MTP K1, spec=2 |
+
+### Configuration Notes
+
+- K2 provides the best measured improvement (+35.94% over baseline)
+- The suffix drafter provides additional gains on repetitive code patterns
+- Higher K values (K3–K5) were tested but did not improve throughput
+- MTP artifact uses IQ4_NL expert quantization for the draft model
+
+### Enabling MTP
+
+MTP is enabled through the Strata engine's speculation parameters. See
+[docs/research/MTP_INTEGRATION_REPORT.md](docs/research/MTP_INTEGRATION_REPORT.md)
+for detailed configuration and integration notes.
+
+---
+
+## Documentation Index
+
+| Document | Description |
+|----------|-------------|
+| [ROADMAP.md](ROADMAP.md) | Phase-by-phase project roadmap |
+| [CHANGELOG.md](CHANGELOG.md) | Version history and changes |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Contribution guidelines |
+| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Licensing provenance for all components |
+| [benchmarks/README.md](benchmarks/README.md) | Benchmark methodology and results format |
+| [docs/architecture/UPSTREAM_FIRST_INFERENCE.md](docs/architecture/UPSTREAM_FIRST_INFERENCE.md) | Integration architecture decision |
+| [docs/research/DISCOVERY.md](docs/research/DISCOVERY.md) | Full codebase audit and Blackwell dependency mapping |
+| [docs/research/KERNEL_COMPATIBILITY_MATRIX.md](docs/research/KERNEL_COMPATIBILITY_MATRIX.md) | SM86 compatibility for 38 kernel components |
+| [docs/research/BENCHMARK_PROTOCOL.md](docs/research/BENCHMARK_PROTOCOL.md) | Reproducible benchmark methodology |
+| [docs/research/VRAM_BUDGET.md](docs/research/VRAM_BUDGET.md) | Memory budget analysis |
+| [docs/research/UPSTREAM_SOURCES.md](docs/research/UPSTREAM_SOURCES.md) | Upstream repository references and pins |
+| [docs/research/MTP_INTEGRATION_REPORT.md](docs/research/MTP_INTEGRATION_REPORT.md) | MTP integration details |
+| [docs/research/UPSTREAM_COMPONENT_INVENTORY.md](docs/research/UPSTREAM_COMPONENT_INVENTORY.md) | Per-component revision, license and integration status |
+| [docs/research/CUDA_RESEARCH_INDEX.md](docs/research/CUDA_RESEARCH_INDEX.md) | Canonical record of every native CUDA experiment and its outcome |
+| [benchmarks/results/consolidated_runs.json](benchmarks/results/consolidated_runs.json) | Machine-readable record of all 15 measured runs |
+| [docs/provenance.json](docs/provenance.json) | Machine-readable component provenance |
+
+---
+
+## Roadmap
+
+The full project roadmap is maintained in [ROADMAP.md](ROADMAP.md).
+
+**Current active phase:** Phase 4 — Repository Consolidation
+
+**Next milestones:**
+1. GPU diagnostic for IQ4_XS/NVFP4 kernel anomaly (Phase 0 artifact)
+2. Nsight Systems profiling of integrated Strata runtime
+3. Identification of top-5 kernels by runtime contribution
+4. Evaluation of PR #8149 optimizations present in current binary
+
+**Performance target:** 300 fresh tokens/s on representative coding workloads
+(Phase 6). Current best: 248.48 tok/s. Gap: ~21%.
+
+---
+
+## Contributing
+
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes.
+
+### Key Guidelines
+
+- All repository content must be in English (source, docs, commits, issues)
+- Use conventional commit format: `type(scope): description`
+- All technical claims require evidence classification (VERIFIED / ESTIMATED / HYPOTHESIS / FAILED / NOT TESTED)
+- Benchmark results must include full reproduction metadata (commit SHA, hardware, software versions, workload definition)
+- Never selectively remove valid measurements to inflate performance claims
+- Cite upstream sources with pinned commit SHAs
+
+### Branch Naming
+
+`feat/*`, `perf/*`, `research/*`, `fix/*`, `docs/*`, `build/*`, `chore/*`
+
+---
+
+## Upstream Acknowledgments
+
+Inferion studies, adapts, integrates, and extends existing open-source
+implementations. It is **not** a clean-room implementation.
+
+### Strata (MIT License)
+
 - **Author:** Niko1221 and contributors
 - **Repository:** https://github.com/Niko1221/Strata
 - **Pinned commit:** `a653051aedbb93dd99473d8bbc6ad23461bb65f6` (pr8149 branch)
-- PR #8149 contains SM86-specific optimizations analyzed in this project, including MMVQ interleaved tables measured on RTX 3090, fused CUDA kernels, and w4a8 NVFP4 paths.
+- **Contribution to Inferion:** Complete Qwen4-35B-A3B inference engine, SM86
+  kernel optimizations, MTP speculation, MMVQ backends
 
-### Strata PR #8149 Contributors
-The following commits from Strata PR #8149 are analyzed as reference implementations:
-- `a653051ae` — perf/sm86: Solo Wide-64 coalesced SMEM Q8_0 TC, adaptive GDN split, SuffixDrafter v5
-- `4872b41b2` — dflash2/cuda: support >8-row wide verify commits
-- `4e993789b` — dflash2/cuda: tune Q4_0 and Q8_0 GEMM variants for sm_86
-- `e1fa87592` — kernels/cuda: add sm_86 80+ SM interleaved MMVQ tables
-- `19c0a9e00` — kernels/cuda: specialize prompt_attn_i8v3 for G <= 8
-- `9119a1588` — dflash2/cuda: generalize head/hidden geometry for Qwen4-35B-A3B
-- `2c7f9f557` — prefill/cuda: raise kMaxBatch to 256
-- `b36142e94` — prefill/cuda: enable fused IQ4_XS down projection on sm_80+
-- `a19e29c38` — kernels/cuda: fuse QSA attention output gate + FP16 epilogue
+### qwengine (Apache-2.0 License)
 
-### Other Upstream References
-- **ggml** (MIT) — Copyright (c) 2023-2026 The ggml authors; referenced via Strata's GGUF reader
+- **Author:** satellitedown
+- **Repository:** https://github.com/satellitedown/qwengine
+- **Pinned commit:** `93bb63a8dc88311b7d2fa682ee0d9b8169db8065` (main branch)
+- **Contribution to Inferion:** Architectural reference for Qwen4 inference
+  pipeline, DFlash2 speculative decoding, GDN/QSA/MoE design patterns
+
+### Additional References
+
+- **ggml** (MIT) — Copyright (c) 2023–2026 The ggml authors; referenced via Strata's GGUF reader
 - **DFlash2 kernels by tjm8874** (MIT) — Copyright (c) 2026 Jesús Gulfo; referenced via Strata notices
 - **Qwen team, Alibaba Cloud** — Qwen4 tokenizer reference files (Apache-2.0)
 
-Full per-component provenance is recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/provenance.json](docs/provenance.json).
+Full per-component provenance is recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+and [docs/provenance.json](docs/provenance.json).
 
-## License
+---
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+## Licensing and Provenance
 
-## Repository
+### Project License
 
-- **Project:** Inferion
-- **Repository:** https://github.com/michupeel/inferion
-- **Maintainer:** michupeel
-- **CLI:** `inferion`
-- **C++ namespace:** `inferion`
-- **CMake project:** `Inferion`
-- **Environment variable prefix:** `INFERION_`
+Inferion is proposed under the **Apache License 2.0**. See [LICENSE](LICENSE)
+and [NOTICE](NOTICE).
+
+### Upstream License Obligations
+
+This project incorporates or references components under multiple licenses:
+
+| Component | License | Obligation |
+|-----------|---------|------------|
+| Strata | MIT | Preserve copyright notices; cannot be replaced with Apache-2.0 |
+| qwengine | Apache-2.0 | Compatible with project license |
+| ggml (via Strata) | MIT | Preserve original notices |
+| Zstandard (via Strata) | BSD-3-Clause | Preserve Meta copyright |
+
+**Never assume the repository's root license automatically covers embedded
+third-party components.** Components with unresolved licensing obligations are
+quarantined until resolved.
+
+### Provenance Tracking
+
+All imported and adapted components are tracked with:
+- Exact upstream repository URL and commit SHA
+- Original file paths and author attribution
+- Classification (directly reused / adapted / architectural inspiration)
+- Local modification record
+
+See [docs/provenance.json](docs/provenance.json) for machine-readable tracking.
+
+---
 
 ## Disclaimer
 
-This is a research project. No performance claims, hardware support, or numerical correctness guarantees are made until validated by reproducible benchmarks on the target hardware. Research targets described in documentation are not achieved results.
+This is a research project. No performance claims, hardware support guarantees,
+or numerical correctness assurances are made beyond the specific verified
+measurements documented above. Research targets described in documentation and
+roadmap materials are aspirational goals, not achieved results. The project
+does not claim functional correctness of generated model output.

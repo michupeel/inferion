@@ -39,7 +39,7 @@
       "pinned_commit": "a653051aedbb93dd99473d8bbc6ad23461bb65f6",
       "branch": "pr8149",
       "pr_base_commit": "f60fcb314f0e6e58f0609fbcd1b1e83eb263e800",
-      "classification": "architectural-inspiration-and-reference",
+      "classification": "pinned-build-dependency-and-reference",
       "code_copied": false,
       "notes": "SM86-specific optimizations analyzed. PR #8149 contains MMVQ tables measured on RTX 3090, fused CUDA kernels, w4a8 NVFP4 paths.",
       "pr8149_commits": [
@@ -58,9 +58,9 @@
       "name": "ggml",
       "author": "The ggml authors",
       "license": "MIT",
-      "classification": "scientific-reference",
+      "classification": "transitive-pinned-build-dependency-and-reference",
       "code_copied": false,
-      "notes": "Referenced via Strata's GGUF reader. Not directly included."
+      "notes": "Strata MMVQ derives from llama.cpp 3cf03257f219afbe7334045ff7c6a06ac68c627d; prior numeric goldens used Strata GGML 4058aa782bab21573af589aee992b3ad2d38f48c."
     },
     {
       "name": "DFlash2 kernels",
@@ -71,8 +71,119 @@
       "notes": "Referenced via Strata notices. Kernels k_df2_tile_part and k_df2_select."
     }
   ],
-  "adapted_components": [],
+  "adapted_components": [
+    {
+      "name": "Strata q4lite inference and host tests",
+      "classification": "external-unmodified-build",
+      "repository": "https://github.com/Niko1221/Strata",
+      "pinned_commit": "a653051aedbb93dd99473d8bbc6ad23461bb65f6",
+      "authors": "Niko1221 and Strata contributors",
+      "license": "MIT",
+      "upstream_paths": [
+        "engine/src/q4lite/CMakeLists.txt",
+        "engine/src/q4lite/q4_mixer_sources.cmake",
+        "engine/src/q4lite/",
+        "engine/src/artifact/{strata_reader.cpp,gguf_reader.cpp,dequant.cpp}",
+        "engine/src/quant/sk_codecs.cpp",
+        "engine/src/platform/{direct_file.cpp,memory.cpp}",
+        "engine/src/core/vmm.cpp",
+        "engine/src/kernels/ngram.cpp",
+        "engine/src/ngram/ple_reader.cpp",
+        "engine/src/ling32/{ling32_kernels.cu,ling32_layers.cu,ling32_moe_tc.cu,ling32_mla_exp.cu,ling32_mla_exp_hip.cu}",
+        "engine/src/kernels/cuda/mla_latent_attn.cu",
+        "engine/src/kernels/cuda/{native_rope.cu,native_qsa.cu,native_qsa_indexer.cu,native_qsa_score.cu}",
+        "engine/include/strata/",
+        "engine/src/ling32/ling32_cpu_expert.cpp",
+        "engine/tests/q4lite/q4_codec_test.cpp",
+        "engine/tests/q4lite/data/golden_codec.bin",
+        "engine/tests/quant/strata_reader_layout_test.cpp",
+        "engine/third_party/zstd-dec/"
+      ],
+      "integration_paths": [
+        "cmake/StrataPinned.cmake",
+        "cmake/StrataQ4Lite.cmake",
+        "cmake/StrataQ4LiteTests.cmake"
+      ],
+      "modifications": "No upstream source changes. Separate SM86 build and host test registration.",
+      "notices": [
+        "LICENSE",
+        "notices/",
+        "engine/third_party/zstd-dec/LICENSE"
+      ],
+      "dependencies": [
+        {
+          "name": "Zstandard decoder",
+          "author": "Meta Platforms, Inc. and affiliates",
+          "license": "BSD-3-Clause"
+        },
+        {
+          "name": "GGML format headers and CUDA primitives used by q4lite token mixers",
+          "author": "The ggml authors",
+          "license": "MIT",
+          "pinned_commit": "3cf03257f219afbe7334045ff7c6a06ac68c627d"
+        }
+      ]
+    },
+    {
+      "name": "Strata native MMVQ",
+      "classification": "external-unmodified-build-with-adapter",
+      "repository": "https://github.com/Niko1221/Strata",
+      "pinned_commit": "a653051aedbb93dd99473d8bbc6ad23461bb65f6",
+      "authors": "Niko1221 and the Strata contributors; RubenTorney (pinned SM86 commit); The ggml authors (upstream CUDA primitives)",
+      "license": "MIT",
+      "upstream_paths": [
+        "engine/src/kernels/cuda/native_mmvq.cu",
+        "engine/src/kernels/cuda/dense_i8_tc.cu",
+        "engine/src/kernels/cuda/iq_kernels.cu",
+        "engine/src/kernels/cuda/rdna_mmvq.cu",
+        "engine/src/kernels/cuda/nvfp4_decode_sm120_absent.cpp",
+        "engine/src/kernels/cuda/s26_tsum.cuh",
+        "engine/src/kernels/cuda/q8_1_il.cuh",
+        "engine/src/kernels/cuda/q8_sm60.cuh",
+        "engine/src/kernels/cuda/tq_lut_i8.cuh",
+        "engine/src/kernels/cuda/nib_gu_proto.cuh",
+        "engine/src/kernels/cuda/i8_expert.cuh",
+        "engine/include/strata/",
+        "engine/third_party/ggml/",
+        "engine/src/kernels/mmvq_multi_parity.cpp",
+        "engine/src/kernels/mmvq_il_parity.cpp"
+      ],
+      "integration_paths": [
+        "cmake/StrataMmvq.cmake",
+        "include/inferion/upstream/strata_mmvq.h",
+        "src/upstream/strata_mmvq.cpp",
+        "tests/upstream/validate_strata_mmvq.cpp"
+      ],
+      "modifications": "No upstream source changes. Inferion adapter exposes native MMVQ for an SM86 baseline with caller-owned buffers.",
+      "notices": [
+        "LICENSE",
+        "engine/third_party/ggml/LICENSE",
+        "engine/src/kernels/cuda/native_mmvq.cu"
+      ],
+      "dependencies": [
+        {
+          "name": "llama.cpp/GGML CUDA",
+          "repository": "https://github.com/ggml-org/llama.cpp",
+          "pinned_commit": "3cf03257f219afbe7334045ff7c6a06ac68c627d",
+          "license": "MIT",
+          "source_paths": [
+            "ggml/src/ggml-cuda/quantize.cu",
+            "ggml/src/ggml-cuda/vecdotq.cuh",
+            "ggml/src/ggml-cuda/mmvq.cu",
+            "ggml/src/ggml-cuda/common.cuh",
+            "ggml/src/ggml-common.h"
+          ]
+        },
+        {
+          "name": "Agention trellis codebooks",
+          "repository": "https://github.com/agentionai/llama.cpp",
+          "upstream_revision_as_recorded_by_strata": "073bc9e68",
+          "license": "MIT"
+        }
+      ]
+    }
+  ],
   "independently_implemented_components": [],
   "quarantined_components": [],
-  "last_updated": "2026-07"
+  "last_updated": "2026-12"
 }

@@ -6,8 +6,7 @@ affiliated with NVIDIA, Qwen, qwengine, or Strata.
 
 The project studies, adapts, integrates, and extends existing open-source
 implementations. It is not a clean-room implementation. The following upstream
-projects were studied during the Discovery phase and may have their code
-adapted or reused in future implementation work:
+projects are either reference implementations or pinned build dependencies:
 
 qwengine (Apache License 2.0)
 https://github.com/satellitedown/qwengine
@@ -18,9 +17,13 @@ derived from NInfer). See qwengine/NOTICE for full attribution.
 Strata (MIT License)
 https://github.com/Niko1221/Strata
 Commit: a653051aedbb93dd99473d8bbc6ad23461bb65f6 (pr8149 branch)
-PR #8149 contains SM86-specific optimizations analyzed in this project.
+PR #8149 contains the SM86 native MMVQ module built by Inferion. The pinned
+SM86 optimization commit was authored by RubenTorney. Inferion also builds
+Strata q4lite from the same source pin. Original notices remain in the pinned
+checkout, including the GGML authors' MIT license and the Zstandard decoder's
+BSD-3-Clause license (Meta Platforms, Inc. and affiliates).
 
-Per-component provenance for all reused or adapted source code will be
+Per-component provenance for reused or adapted source code is
 recorded in THIRD_PARTY_NOTICES.md and docs/provenance.json. Original
 copyright statements, license headers, NOTICE files, and applicable
 redistribution requirements are preserved for all third-party components.

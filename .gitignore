@@ -62,5 +62,21 @@ checkpoints/
 *.log
 logs/
 
+# Benchmark transient files (preserve selected results in docs/benchmarks/)
+benchmarks/results/*.log
+benchmarks/state.json
+
+# Machine-specific inference results (never commit)
+inference-results.json
+inference-output.log
+build_full.log
+
+# Compiled objects at repository root
+*.obj
+
+# Python cache
+.pytest_cache/
+__pycache__/
+
 # OS
 Desktop.ini

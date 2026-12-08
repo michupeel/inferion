@@ -78,6 +78,13 @@ Maintain qwengine and Strata as separately managed, pinned upstream references:
 - Use reproducible dependency acquisition scripts or submodules where appropriate
 - Keep the production Strata installation completely independent
 
+### Upstream-first implementation
+
+- Evaluate complete, maintained upstream subsystems before implementing an inference primitive. Prefer a compatible pinned module when it shortens the path to validated model inference.
+- Verify license and dependency obligations before linking, transferring or modifying upstream code. Preserve original notices and Git authorship and record the pin, source paths and local changes in the provenance registry.
+- Keep upstream baselines independently buildable and distinguish them from Inferion research kernels and optimization candidates. Use upstream parity before claiming a candidate is faster.
+- Focus original implementation on measured gaps in Ampere execution, grouped MoE, wide verification, MTP and DFlash2, heterogeneous execution, long context and memory scheduling.
+
 ## 9. Releases and Versioning
 
 - Semantic Versioning; initial development in 0.x series
@@ -91,3 +98,51 @@ Maintain qwengine and Strata as separately managed, pinned upstream references:
 - Separate CPU CI status from GPU validation status
 - Do not report CUDA tests as passing when no CUDA-capable runner executed them
 - Do not expose the workstation as an unrestricted self-hosted runner for public PRs
+
+## 11. GPU Resource Ownership and Manual Benchmark Execution
+
+Both GPUs may be occupied by a local LLM inference engine powering the development agent itself. The agent must never stop its own inference backend or execute GPU-intensive benchmarks while the development LLM is running. This requirement overrides all previous instructions concerning autonomous GPU benchmark execution.
+
+### Agent responsibilities (CPU-only, no GPU workloads)
+- Implement CUDA kernels and compile benchmark executables
+- Perform static analysis and CPU-only tests
+- Prepare numerical parity tests and automated benchmark suites
+- Analyze previously collected benchmark results
+- Implement subsequent optimization candidates based on recorded state
+
+### Manual execution workflow
+The project owner manually executes GPU benchmarks using `scripts/run-kernel-lab.ps1`:
+1. Stop the development agent and Strata inference backend
+2. Execute the benchmark script (verifies GPU availability, runs parity then benchmarks)
+3. Restart Strata and the development agent
+
+After restarting, the development agent must inspect the latest benchmark results in `benchmarks/results/` and continue implementation from the recorded state.
+
+### Persistent handoff state
+Maintain `benchmarks/state.json` containing: current Git commit, completed tasks, pending GPU tests, exact benchmark command, latest result directory, failed candidates, and recommended next optimization round. Do not classify unexecuted GPU tests as passed.
+
+### Hardware safety (mandatory)
+- No voltage, clock, or power-limit changes
+- No concurrent heavy GPU workloads
+- Verify production Strata is not running before intensive benchmarks
+- Monitor temperatures, VRAM, RAM, system commit, and power
+- Apply bounded experiment durations and watchdogs
+- Stop on instability or persistent CUDA errors
+- Persist results after every experiment
+
+### Engineering Persistence
+
+Compilation errors, linker errors, failing tests,
+and ordinary implementation defects are not blockers.
+
+The agent must diagnose, fix, rebuild, and retest
+until the requested implementation passes its
+completion criteria.
+
+Only missing external dependencies, required system
+changes, hardware safety restrictions, or unavailable
+external resources justify requesting maintainer
+intervention.
+
+Never declare a session complete while its primary
+deliverable fails to compile.
