@@ -62,6 +62,81 @@ $vr = & python -c $verifyCode 2>&1
 if ($LASTEXITCODE -ne 0) { throw "MTP verification failed: $vr" }
 Write-Host $vr
 
+# Validate an existing artifact before reusing it. Presence of dense.bin alone is
+# not evidence of a complete conversion; an interrupted run can leave that file
+# behind while experts.bin is missing or truncated.
+function Test-MtpArtifactComplete {
+    param(
+        [Parameter(Mandatory = $true)][string]$Dir,
+        [Parameter(Mandatory = $true)][string]$Format
+    )
+
+    $problems = @()
+
+    foreach ($name in @("dense.bin", "dense.txt", "experts.bin", "experts.txt")) {
+        $p = Join-Path $Dir $name
+        if (-not (Test-Path -LiteralPath $p)) {
+            $problems += "missing file: $name"
+            continue
+        }
+        if ((Get-Item -LiteralPath $p).Length -le 0) {
+            $problems += "empty file: $name"
+        }
+    }
+
+    # Length checks assume every required file is present.
+    if ($problems.Count -gt 0) { return $problems }
+
+    # dense.txt lists tensor name, type, dims, byte offset and byte length. The
+    # largest end offset must equal dense.bin exactly, which catches truncation.
+    $denseRows = @()
+    foreach ($line in (Get-Content -LiteralPath (Join-Path $Dir "dense.txt"))) {
+        if (-not [string]::IsNullOrWhiteSpace($line)) {
+            # Split each line individually; piping the whole file into ForEach-Object
+            # would otherwise yield per-element rows rather than per-line rows.
+            $denseRows += , ($line.Trim() -split '\s+')
+        }
+    }
+    if ($denseRows.Count -eq 0) {
+        $problems += "dense.txt contains no tensor rows"
+    } else {
+        $maxEnd = 0
+        foreach ($row in $denseRows) {
+            if ($row.Count -lt 6) {
+                $problems += "malformed dense.txt row: $($row -join ' ')"
+                continue
+            }
+            $end = [int64]$row[4] + [int64]$row[5]
+            if ($end -gt $maxEnd) { $maxEnd = $end }
+        }
+        $denseActual = (Get-Item -LiteralPath (Join-Path $Dir "dense.bin")).Length
+        if ($problems.Count -eq 0 -and $maxEnd -ne $denseActual) {
+            $problems += "dense.bin length $denseActual does not match dense.txt end offset $maxEnd"
+        }
+    }
+
+    # experts.txt declares the expert count and per-expert blob size; their product
+    # must equal experts.bin exactly.
+    $expertMeta = @{}
+    foreach ($line in (Get-Content -LiteralPath (Join-Path $Dir "experts.txt"))) {
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        $parts = $line.Trim() -split '\s+'
+        if ($parts.Count -ge 2) { $expertMeta[$parts[0]] = $parts[1] }
+    }
+    foreach ($key in @("n_expert", "blob_bytes")) {
+        if (-not $expertMeta.ContainsKey($key)) { $problems += "experts.txt missing $key" }
+    }
+    if ($problems.Count -eq 0) {
+        $expected = [int64]$expertMeta["n_expert"] * [int64]$expertMeta["blob_bytes"]
+        $actual = (Get-Item -LiteralPath (Join-Path $Dir "experts.bin")).Length
+        if ($expected -ne $actual) {
+            $problems += "experts.bin length $actual does not match n_expert * blob_bytes = $expected"
+        }
+    }
+
+    return $problems
+}
+
 # Determine output directory
 Write-Section "Step 3: Output Directory"
 $cacheDir = Join-Path $repoRoot "build-recovery\model-cache"
@@ -69,38 +144,87 @@ if (-not (Test-Path -LiteralPath $cacheDir)) { New-Item -ItemType Directory -Pat
 $mtpArtifactDir = if ($OutputDir) { $OutputDir } else { Join-Path $cacheDir "mtp-qwen4-35b-a3b-$ExpertsFormat" }
 Write-Host "MTP artifact: $mtpArtifactDir"
 
-$denseFile = Join-Path $mtpArtifactDir "dense.bin"
-if (Test-Path -LiteralPath $denseFile) {
-    Write-Host "Artifact already exists. Delete to force re-conversion."; exit 0
+if (Test-Path -LiteralPath $mtpArtifactDir) {
+    Write-Section "Step 3a: Validate Existing Artifact"
+    $existingProblems = @(Test-MtpArtifactComplete -Dir $mtpArtifactDir -Format $ExpertsFormat)
+    if ($existingProblems.Count -eq 0) {
+        Write-Host "Existing artifact is complete and consistent. Reusing it." -ForegroundColor Green
+        Write-Host ""
+        Write-Host "Use with: --mtp `"$mtpArtifactDir`""
+        exit 0
+    }
+
+    Write-Host "Existing artifact is incomplete:" -ForegroundColor Yellow
+    foreach ($p in $existingProblems) { Write-Host "  - $p" -ForegroundColor Yellow }
+
+    if ($DryRun) {
+        Write-Host "Dry run: would re-convert into a staging directory and republish."
+        exit 0
+    }
+
+    # Recover from the interrupted conversion by moving the unusable directory aside
+    # rather than deleting it, so the previous bytes remain inspectable.
+    $quarantine = "$mtpArtifactDir.incomplete-" + (Get-Date).ToString("yyyyMMdd-HHmmss")
+    Write-Host "Moving incomplete artifact to: $quarantine" -ForegroundColor Yellow
+    Move-Item -LiteralPath $mtpArtifactDir -Destination $quarantine
 }
 
 if ($DryRun) {
     Write-Section "Dry Run"
-    Write-Host "Would run: python $mtpTool --gguf $trunkShard --out $mtpArtifactDir --experts $ExpertsFormat"
+    Write-Host "Would run: python $mtpTool --gguf $trunkShard --out <staging> --experts $ExpertsFormat"
     exit 0
 }
 
-# Run conversion
-Write-Section "Step 4: Convert MTP Layer"
-$convertArgs = @($mtpTool, "--gguf", $trunkShard, "--out", $mtpArtifactDir, "--experts", $ExpertsFormat)
-Write-Host "python $($convertArgs -join ' ')"
-& python @convertArgs
-if ($LASTEXITCODE -ne 0) { throw "Conversion failed (exit $LASTEXITCODE)" }
-
-# Verify output
-Write-Section "Step 5: Verify Output"
-foreach ($f in @("dense.bin","dense.txt","experts.bin","experts.txt")) {
-    $p = Join-Path $mtpArtifactDir $f
-    if (-not (Test-Path -LiteralPath $p)) { throw "Missing: $p" }
-    Write-Host ("  {0}: {1:N0} bytes" -f $f, (Get-Item -LiteralPath $p).Length)
+# Convert into a staging directory and publish only after validation succeeds. Writing
+# directly into the final location would leave a half-built artifact if interrupted.
+Write-Section "Step 4: Convert MTP Layer (staged)"
+$stagingDir = "$mtpArtifactDir.staging-" + (Get-Date).ToString("yyyyMMdd-HHmmss")
+if (-not (Test-Path -LiteralPath $stagingDir)) {
+    New-Item -ItemType Directory -Path $stagingDir | Out-Null
 }
-$denseLines = Get-Content -LiteralPath (Join-Path $mtpArtifactDir "dense.txt") | Where-Object { $_.Trim() }
-Write-Host "  Dense tensors: $($denseLines.Count)"
 
-# Save record
-$gitRev = ""; try { $gitRev = (git -C $repoRoot rev-parse HEAD 2>$null).Trim() } catch {}
-$record = [pscustomobject]@{ Timestamp=(Get-Date).ToString("o"); SourceGGUF=$trunkShard; OutputDir=$mtpArtifactDir; ExpertsFormat=$ExpertsFormat; TensorCount=$denseLines.Count; GitRevision=$gitRev }
-$record | ConvertTo-Json -Depth 3 | Out-File -FilePath (Join-Path $mtpArtifactDir "prepared.json") -Encoding utf8
+try {
+    $convertArgs = @($mtpTool, "--gguf", $trunkShard, "--out", $stagingDir, "--experts", $ExpertsFormat)
+    Write-Host "python $($convertArgs -join ' ')"
+    & python @convertArgs
+    if ($LASTEXITCODE -ne 0) { throw "Conversion failed (exit $LASTEXITCODE)" }
+
+    # Verify output
+    Write-Section "Step 5: Verify Staged Artifact"
+    $stagingProblems = @(Test-MtpArtifactComplete -Dir $stagingDir -Format $ExpertsFormat)
+    if ($stagingProblems.Count -gt 0) {
+        throw ("Staged artifact failed validation:`n  " + (($stagingProblems | ForEach-Object { "- $_" }) -join "`n  "))
+    }
+
+    foreach ($f in @("dense.bin", "dense.txt", "experts.bin", "experts.txt")) {
+        $p = Join-Path $stagingDir $f
+        Write-Host ("  {0}: {1:N0} bytes" -f $f, (Get-Item -LiteralPath $p).Length)
+    }
+    $denseLines = @(Get-Content -LiteralPath (Join-Path $stagingDir "dense.txt") | Where-Object { $_.Trim() })
+    Write-Host "  Dense tensors: $($denseLines.Count)"
+
+    # Save record
+    $gitRev = ""
+    try { $gitRev = (git -C $repoRoot rev-parse HEAD 2>$null).Trim() } catch {}
+    $record = [pscustomobject]@{
+        Timestamp     = (Get-Date).ToString("o")
+        SourceGGUF    = $trunkShard
+        OutputDir     = $mtpArtifactDir
+        ExpertsFormat = $ExpertsFormat
+        TensorCount   = $denseLines.Count
+        GitRevision   = $gitRev
+        Validated     = $true
+    }
+    $record | ConvertTo-Json -Depth 3 | Out-File -FilePath (Join-Path $stagingDir "prepared.json") -Encoding utf8
+
+    # Publish: the final name appears only once the artifact is complete.
+    Write-Section "Step 6: Publish Artifact"
+    Move-Item -LiteralPath $stagingDir -Destination $mtpArtifactDir
+} catch {
+    Write-Host "Conversion or validation failed. Staging directory preserved for inspection:" -ForegroundColor Red
+    Write-Host "  $stagingDir" -ForegroundColor Red
+    throw
+}
 
 Write-Host ""; Write-Host "=== MTP Artifact Ready ===" -ForegroundColor Green
 Write-Host "Use with: --mtp `"$mtpArtifactDir`""
