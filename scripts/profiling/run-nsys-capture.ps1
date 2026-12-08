@@ -50,7 +50,7 @@ $engineArgs = Get-InferionEngineArgs -Paths $paths -DeviceId $DeviceId -MaxNew $
 
 $traceOptions = @(
     "profile",
-    "--trace=cuda,nvtx,osrt",
+    "--trace=cuda,nvtx",
     "--cuda-memory-usage=false",
     "--force-overwrite=true"
 )

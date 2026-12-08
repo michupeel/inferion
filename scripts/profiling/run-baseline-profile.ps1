@@ -58,7 +58,7 @@ try {
     if ($Nsys) {
         if (-not $paths.NsysExe) { throw "Nsight Systems executable not found; rerun without -Nsys or set NSYS_EXE" }
         $tracePrefix = Join-Path $runDir "nsys-trace"
-        & $paths.NsysExe profile --trace=cuda,nvtx,osrt --sample=none --output $tracePrefix `
+        & $paths.NsysExe profile --trace=cuda,nvtx --sample=none --cpuctxsw=none --show-output=true --cuda-graph-trace=node --output $tracePrefix `
             -- $paths.StrataExe @engineArgs *> $logFile
     } else {
         & $paths.StrataExe @engineArgs *> $logFile
