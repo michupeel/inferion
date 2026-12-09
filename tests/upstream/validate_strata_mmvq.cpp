@@ -229,15 +229,31 @@ bool test_dispatch_contract() {
         }
     }
     
-    // Test odd matrix dimensions
+    // Odd reduction dimensions must be rejected: native MMVQ quantization
+    // groups the reduction in blocks of 32 (Q8K) and validate_shape requires
+    // n_in divisible by the block size. Plan creation failing here is the
+    // contract; a silent pass would hide a missing divisibility check.
+    bool odd_rejected = false;
     try {
-        auto plan = make_strata_mmvq_plan(23, 257, 41, 4);  // Odd reduction dimension
-        if (plan.reduction != 257) {
-            fprintf(stderr, "Odd dimension: reduction mismatch\n");
+        auto plan = make_strata_mmvq_plan(23, 257, 41, 4);  // 257 is not divisible by Q8K=32
+        (void)plan;
+    } catch (const std::exception&) {
+        odd_rejected = true;
+    }
+    if (!odd_rejected) {
+        fprintf(stderr, "Odd dimension: plan creation should be rejected (257 % 32 != 0)\n");
+        passed = false;
+    }
+    // The CPU-only stubs in native_mmvq.cpp forward to validate_shape, which
+    // requires reduction % 32 == 0 for the Q8_1 quantization layout.
+    try {
+        auto plan = make_strata_mmvq_plan(23, 256, 41, 4);  // 256 = 8 * 32
+        if (plan.reduction != 256) {
+            fprintf(stderr, "Odd dimension control: reduction mismatch\n");
             passed = false;
         }
     } catch (...) {
-        fprintf(stderr, "Odd dimension: plan creation failed\n");
+        fprintf(stderr, "Odd dimension control: plan creation failed (should succeed)\n");
         passed = false;
     }
     
