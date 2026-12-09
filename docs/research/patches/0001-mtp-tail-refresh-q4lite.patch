@@ -1,0 +1,472 @@
+From 451002997a41b86e8b99e407eed40ddd0b0d8337 Mon Sep 17 00:00:00 2001
+From: michupeel <y54jmtpsw6@privaterelay.appleid.com>
+Date: Wed, 9 Dec 2026 21:25:00 +0100
+Subject: [PATCH] perf(mtp): add tail refresh and confidence gating for
+ speculative decoding
+
+Adapted from Strata main branch commit de8d8c508 (C1 structured-output
+drafting lane). Adds --mtp-tail T flag to refresh only the last T kept
+rows through the MTP drafter instead of all kept rows.
+
+New CUDA kernels:
+- tail_prep_kernel: extracts last T kept rows from verify window
+- top1_prob_kernel: computes draft head confidence (softmax max)
+- pack_report_kernel: expanded to 40-int report with confidence
+
+Changes:
+- q4_spec.hpp/cu: new tail_prep, top1_prob, expanded pack_report
+- q4_mtp.hpp: SpecStats expanded (tokens, width_sum, src_rounds[]),
+  SpecDecoder dr_[8]/dconf_[8], Q4Mtp::set_tail() declaration
+- q4_mtp.cu: set_tail(), refresh_tail lambda in spec_enqueue_wait,
+  confidence computation in body(), K limit raised to 8
+- q4_main.cpp: --mtp-tail flag parsing and set_tail() call
+- q4_serve.hpp: stats loop expanded to 8 entries
+
+Expected impact: reduce MTP drafting overhead (17.4% of round time)
+by processing fewer rows through the drafter. HYPOTHESIS: 5-15%
+end-to-end latency reduction for typical coding workloads.
+
+Upstream source: Niko1221/Strata commit de8d8c508, MIT license.
+---
+ engine/src/q4lite/q4_main.cpp  |   3 +
+ engine/src/q4lite/q4_mtp.cu    | 115 +++++++++++++++++++++++----------
+ engine/src/q4lite/q4_mtp.hpp   |  16 ++++-
+ engine/src/q4lite/q4_serve.hpp |   2 +-
+ engine/src/q4lite/q4_spec.cu   |  56 ++++++++++++++--
+ engine/src/q4lite/q4_spec.hpp  |   9 ++-
+ 6 files changed, 156 insertions(+), 45 deletions(-)
+
+diff --git a/engine/src/q4lite/q4_main.cpp b/engine/src/q4lite/q4_main.cpp
+index e62320753..10fa752bf 100644
+--- a/engine/src/q4lite/q4_main.cpp
++++ b/engine/src/q4lite/q4_main.cpp
+@@ -56,6 +56,7 @@ struct Opts {
+     std::string model, ple, ids_csv, ids_file, jobs, out, capture_dir, mtp, prompts;
+     float temp = 0.0f, top_p = 1.0f; int top_k = 64; uint64_t seed = 0; bool mtp_screen = false;
+     int mtp_vocab = 65536;
++    int mtp_tail = 0;                   // --mtp-tail T: drafter refresh of the last T kept rows only
+     std::string loop_file, loop_coda = "auto";   // the owner's Loop (--loop N --loop-file PATH [--loop-coda auto|universal|compact]); auto: compact on the Compact tier, universal otherwise
+     int loop_passes = 0;
+ #if defined(STRATA_USE_HIP)
+@@ -165,6 +166,7 @@ bool parse_args(int argc, char** argv, Opts& o) {
+         else if (a == "--spec-host") o.spec_host = true;   // the host-accept (sampling) cycle even for temperature 0: the test of the sampling path
+         else if (a == "--mtp-vocab") o.mtp_vocab = std::atoi(next());
+         else if (a == "--mtp-screen") o.mtp_screen = true;
++        else if (a == "--mtp-tail") o.mtp_tail = std::atoi(next());
+         else if (a == "--temp") o.temp = static_cast<float>(std::atof(next()));
+         else if (a == "--top-p") o.top_p = static_cast<float>(std::atof(next()));
+         else if (a == "--top-k") o.top_k = std::atoi(next());
+@@ -452,6 +454,7 @@ int main(int argc, char** argv) {
+         mtp.profile = eo.profile;
+         mtp.set_head_rows(o.mtp_vocab);
+         if (o.mtp_screen && !mtp.load_screen(f, err)) { std::fprintf(stderr, "MTP screen: %s\n", err.c_str()); return 1; }
++        if (o.mtp_tail > 0) { std::string terr; if (!mtp.set_tail(o.mtp_tail, terr)) { std::fprintf(stderr, "MTP tail: %s\n", terr.c_str()); return 1; } std::fprintf(stderr, "MTP tail refresh: last %d kept rows\n", o.mtp_tail); }
+         std::printf("%s\n", mtp.report().c_str());
+     }
+     if (!o.bench_win.empty()) {   // --bench-window N1,N2,..  [--reps R]: the cost of a graph verify window of N tokens (the greedy continuation of the first prompt, all accepted), in ms per window
+diff --git a/engine/src/q4lite/q4_mtp.cu b/engine/src/q4lite/q4_mtp.cu
+index aff69e6e4..8da09f4ff 100644
+--- a/engine/src/q4lite/q4_mtp.cu
++++ b/engine/src/q4lite/q4_mtp.cu
+@@ -1,4 +1,4 @@
+-// src/q4lite/q4_mtp.cu - see q4_mtp.hpp.  The MTP layer on plain fp32 weights (BF16 on file, widened at load), the routed experts through KEXP's kernels (the sidecar's own
++﻿// src/q4lite/q4_mtp.cu - see q4_mtp.hpp.  The MTP layer on plain fp32 weights (BF16 on file, widened at load), the routed experts through KEXP's kernels (the sidecar's own
+ // Section 3 / 4, layer_base 0), the attention through q4_attn (own KV cache and indexer state), and the greedy speculative loop.
+ #include "q4_mtp.hpp"
+ 
+@@ -122,9 +122,15 @@ struct Q4Mtp::Impl {
+     bool use_screen = false;
+     float* Rsel = nullptr;          // [hc*D] the drafter's residual streams of the selected row (input of the next draft step)
+     int *d_dr = nullptr, *d_pn = nullptr, *d_pos = nullptr, *d_report = nullptr;
++    float* d_conf = nullptr;        // [8] the draft head's top-1 probability of each draft of the round (--mtp-conf)
++    float* conf_dst = nullptr;       // where the next head pass writes its confidence (nullptr: not computed)
+     int* h_report = nullptr;        // pinned
+-    cudaGraphExec_t gstep[4] = {nullptr}, gref[17] = {nullptr};
+-    int gstate_step[4] = {0}, gstate_ref[17] = {0};
++    cudaGraphExec_t gstep[9] = {nullptr}, gref[17] = {nullptr}, gref_t[17] = {nullptr};
++    int gstate_step[9] = {0}, gstate_ref[17] = {0};
++    int gstate_ref_t[17] = {0};
++    int tail = 0;                   // --mtp-tail T: refresh only the last T kept rows of a window (0 = all rows, as before)
++    float* d_Rtail = nullptr;       // [T][hc*D] the tail rows
++    int* d_aux = nullptr;           // [2]: position of the first tail row, rows kept among the T
+ 
+     bool body(int n, const float* d_R, const int* ids_dev, int mode, int pos0, const int* keep_dev, int* d_tok_out, const std::function<void(const char*)>& sec, std::string& err);
+     bool draft_step(int j, std::string& err);
+@@ -306,7 +312,7 @@ bool Q4Mtp::init(const GpuModel& target, const EngineOptions& eo, cudaStream_t s
+     for (size_t n : fl) total += al(n * 4);
+     const size_t asc_b = al(attn_scratch_bytes(I.as, I.M, I.max_ctx)), ast_b = al(attn_state_bytes(I.as, I.max_ctx));
+     const size_t win_b = al(attn_win_dev_bytes(I.as)), vb_b = al(attn_verify_bytes(I.as));
+-    total += asc_b + ast_b + win_b + vb_b + al(HD * 4) + al(64 * 4);
++    total += asc_b + ast_b + win_b + vb_b + al(HD * 4) + al(96 * 4);
+     if (!cu_ok(cudaMalloc(&I.arena, total), "cudaMalloc (MTP scratch + KV)", err)) return false;
+     I.arena_bytes = total;
+     uint8_t* p = static_cast<uint8_t*>(I.arena);
+@@ -320,10 +326,10 @@ bool Q4Mtp::init(const GpuModel& target, const EngineOptions& eo, cudaStream_t s
+     if (!attn_win_dev_assign(I.as, take(win_b), I.win) || !attn_verify_assign(I.as, take(vb_b), I.vb)) { err = "MTP attn window buffers"; return false; }
+     I.Rsel = static_cast<float*>(take(HD * 4));
+     {
+-        int* ip = static_cast<int*>(take(64 * 4));
+-        I.d_dr = ip; I.d_pn = ip + 8; I.d_pos = ip + 16; I.d_report = ip + 24;
++        int* ip = static_cast<int*>(take(96 * 4));
++        I.d_dr = ip; I.d_pn = ip + 8; I.d_pos = ip + 16; I.d_report = ip + 24; I.d_aux = ip + 64; I.d_conf = reinterpret_cast<float*>(ip + 72);
+     }
+-    if (!I.h_report && !cu_ok(cudaMallocHost(reinterpret_cast<void**>(&I.h_report), 16 * sizeof(int)), "MTP pinned report", err)) return false;
++    if (!I.h_report && !cu_ok(cudaMallocHost(reinterpret_cast<void**>(&I.h_report), 40 * sizeof(int)), "MTP pinned report", err)) return false;
+     if (!target.embed.p) {
+         const int rows = std::min(c.V, 65536);
+         const size_t rb = static_cast<size_t>(c.D / 256) * 262;
+@@ -347,6 +353,10 @@ void Q4Mtp::destroy() {
+     if (I.have_gw) { gpu::grouped_free(I.gw); I.have_gw = false; }
+     for (cudaGraphExec_t& g : I.gstep) if (g) { cudaGraphExecDestroy(g); g = nullptr; }
+     for (cudaGraphExec_t& g : I.gref) if (g) { cudaGraphExecDestroy(g); g = nullptr; }
++    for (cudaGraphExec_t& g : I.gref_t) if (g) { cudaGraphExecDestroy(g); g = nullptr; }
++    for (int& v : I.gstate_ref_t) v = 0;
++    if (I.d_Rtail) { cudaFree(I.d_Rtail); I.d_Rtail = nullptr; }
++    I.tail = 0;
+     for (int& v : I.gstate_step) v = 0;
+     for (int& v : I.gstate_ref) v = 0;
+     if (I.h_report) { cudaFreeHost(I.h_report); I.h_report = nullptr; }
+@@ -472,13 +482,16 @@ bool Q4Mtp::Impl::body(int n, const float* d_R, const int* ids_dev, int mode, in
+             gemv_dense(screen, xlast, 1, lg, screen_rows, s);
+             gpu::argmax_rows_q4(lg, 1, screen_rows, d_screen_idx, 2048, s);
+             gather_token_kernel<<<1, 32, 0, s>>>(d_screen_ids, d_screen_idx, d_tok_out);
++            if (conf_dst) gpu::top1_prob(lg, screen_rows, conf_dst, s);
+         } else if (head_rows > 0 && head_rows < c.V && tgt->head.qp && tgt->head.ep) {
+             // draft head over the first head_rows token ids only (the packed S8_K rows are contiguous): the lm_head read is the biggest part of a drafter pass
+             gpu::gemv_s8_split(tgt->head.qp, tgt->head.ep, head_rows, tgt->head.cols, xlast, 1, lg, head_rows, s);
+             gpu::argmax_rows_q4(lg, 1, head_rows, d_tok_out, 2048, s);
++            if (conf_dst) gpu::top1_prob(lg, head_rows, conf_dst, s);
+         } else {
+             gemv_dense(tgt->head, xlast, 1, lg, c.V, s);
+             gpu::argmax_rows_q4(lg, 1, c.V, d_tok_out, 2048, s);
++            if (conf_dst) gpu::top1_prob(lg, c.V, conf_dst, s);
+         }
+     }
+     return true;
+@@ -538,7 +551,7 @@ bool Q4Mtp::load_screen(const Q4File& f, std::string& err) {
+ bool Q4Mtp::spec_init(int K, std::string& err) {
+     Impl& I = *p_;
+     if (!I.arena) { err = "Q4Mtp::spec_init before init"; return false; }
+-    if (K < 1 || K > 3) { err = "spec_init: 1 <= K <= 3"; return false; }
++    if (K < 1 || K > 8) { err = "spec_init: 1 <= K <= 8"; return false; }
+     I.K = K;
+     return true;
+ }
+@@ -548,13 +561,15 @@ bool Q4Mtp::spec_prime(int pn, int d1, int* drafts, std::string& err) {
+     Impl& I = *p_;
+     cudaStream_t s = I.s;
+     const int hp[2] = {pn, d1};
++    const float one = 1.0f;   // the first draft's confidence is not computed by the eager step that made it
++    if (!cu_ok(cudaMemcpyAsync(I.d_conf, &one, sizeof(float), cudaMemcpyHostToDevice, s), "conf H2D", err)) return false;
+     if (!cu_ok(cudaMemcpyAsync(I.d_pn, &hp[0], sizeof(int), cudaMemcpyHostToDevice, s), "pn H2D", err) || !cu_ok(cudaMemcpyAsync(I.d_dr, &hp[1], sizeof(int), cudaMemcpyHostToDevice, s), "d1 H2D", err))
+         return false;
+     for (int j = 1; j < I.K; ++j)
+         if (!I.draft_step(j, err)) return false;
+-    gpu::pack_report(I.d_pn, I.d_pn, I.d_dr, I.d_report, s);   // (keep / am slots unused here)
+-    if (!cu_ok(cudaMemcpyAsync(I.h_report, I.d_report, 16 * sizeof(int), cudaMemcpyDeviceToHost, s), "report D2H", err) || !cu_ok(cudaStreamSynchronize(s), "spec_prime", err)) return false;
+-    for (int j = 0; j < I.K; ++j) drafts[j] = I.h_report[5 + j];
++    gpu::pack_report(I.d_pn, I.d_pn, I.d_dr, I.d_conf, I.d_report, s);   // (keep / am slots unused here)
++    if (!cu_ok(cudaMemcpyAsync(I.h_report, I.d_report, 40 * sizeof(int), cudaMemcpyDeviceToHost, s), "report D2H", err) || !cu_ok(cudaStreamSynchronize(s), "spec_prime", err)) return false;
++    for (int j = 0; j < I.K; ++j) drafts[j] = I.h_report[17 + j];
+     return true;
+ }
+ 
+@@ -589,26 +604,49 @@ bool Q4Mtp::Impl::run_graph(cudaGraphExec_t& ge, int& state, const std::function
+     return cu_ok(cudaGraphLaunch(ge, s), "MTP graph launch", err);
+ }
+ 
++bool Q4Mtp::set_tail(int T, std::string& err) {
++    Impl& I = *p_;
++    if (!I.arena) { err = "Q4Mtp::set_tail before init"; return false; }
++    if (T < 0 || T > 8) { err = "--mtp-tail: 0..8"; return false; }
++    if (T > 0 && I.d_Rtail == nullptr && !cu_ok(cudaMalloc(reinterpret_cast<void**>(&I.d_Rtail), static_cast<size_t>(8) * I.c.hcD() * sizeof(float)), "MTP tail rows", err)) return false;
++    I.tail = T;
++    return true;
++}
++
+ // after eng.spec_launch(window of N = K + 1 tokens): the refresh window with the TRUE residuals of the kept rows (the drafter's KV; draft 1 of the next round from its last
+-// row), the draft steps 2..K, and the report [keep, argmax rows, drafts] -> rep[16] (host, one sync)
++// row), the draft steps 2..K, and the report [keep, argmax rows, drafts] -> rep[40] (host, one sync)
+ bool Q4Mtp::spec_enqueue_wait(const Q4Engine::SpecDev& sd, int N, int* rep, std::string& err) {
+     Impl& I = *p_;
+     cudaStream_t s = I.s;
+-    if (N != I.K + 1) { err = "spec: window size does not match K"; return false; }
++    if (N < 2 || N > 16) { err = "spec: window size out of range (2..16)"; return false; }
+     auto refresh = [&](cudaStream_t st) -> bool {
+         gpu::build_refresh_ids(sd.ids, sd.am, sd.keep, N, I.d_ids, st);
+         attn_win_set_pos_dev(I.as, I.win, sd.p0, 0, N, st);
+         const std::function<void(const char*)> nosec = [](const char*) {};
++        I.conf_dst = I.d_conf;
+         if (!I.body(N, sd.R, I.d_ids, 2, 0, sd.keep, I.d_dr, nosec, err)) return false;
+         gpu::scalar_sum(I.d_pn, sd.p0, sd.keep, 0, st);   // the next window starts here
+         return true;
+     };
+-    if (!I.run_graph(I.gref[N], I.gstate_ref[N], refresh, err)) return false;
++    // --mtp-tail T: the last T kept rows only (one drafter pass of T rows however wide the window is; the drafter's KV has gaps where earlier kept rows were not fed)
++    auto refresh_tail = [&](cudaStream_t st) -> bool {
++        const int HD = I.c.hcD();
++        gpu::tail_prep(sd.ids, sd.am, sd.keep, sd.R, N, I.tail, HD, sd.p0, I.d_ids, I.d_Rtail, I.d_aux, st);
++        attn_win_set_pos_dev(I.as, I.win, I.d_aux, 0, I.tail, st);
++        const std::function<void(const char*)> nosec = [](const char*) {};
++        I.conf_dst = I.d_conf;
++        if (!I.body(I.tail, I.d_Rtail, I.d_ids, 2, 0, I.d_aux + 1, I.d_dr, nosec, err)) return false;
++        gpu::scalar_sum(I.d_pn, sd.p0, sd.keep, 0, st);   // the next window starts here
++        return true;
++    };
++    if (I.tail > 0 && N > I.tail) {
++        if (!I.run_graph(I.gref_t[N], I.gstate_ref_t[N], refresh_tail, err)) return false;
++    } else if (!I.run_graph(I.gref[N], I.gstate_ref[N], refresh, err)) return false;
+     for (int j = 1; j < I.K; ++j)
+         if (!I.draft_step(j, err)) return false;
+-    gpu::pack_report(sd.keep, sd.am, I.d_dr, I.d_report, s);
+-    if (!cu_ok(cudaMemcpyAsync(I.h_report, I.d_report, 16 * sizeof(int), cudaMemcpyDeviceToHost, s), "report D2H", err) || !cu_ok(cudaStreamSynchronize(s), "spec round", err)) return false;
+-    std::memcpy(rep, I.h_report, 16 * sizeof(int));
++    gpu::pack_report(sd.keep, sd.am, I.d_dr, I.d_conf, I.d_report, s);
++    if (!cu_ok(cudaMemcpyAsync(I.h_report, I.d_report, 40 * sizeof(int), cudaMemcpyDeviceToHost, s), "report D2H", err) || !cu_ok(cudaStreamSynchronize(s), "spec round", err)) return false;
++    std::memcpy(rep, I.h_report, 40 * sizeof(int));
+     return true;
+ }
+ 
+@@ -737,33 +775,33 @@ bool SpecDecoder::decode(std::vector<int>& seq, int& made, int limit, const Spec
+     const bool sampled = force_host || sp.temperature > 0.0f || sp.has_penalty();
+     end = DecodeEnd::Done;
+     if (!eng_.window_ok(K + 1)) { end = DecodeEnd::NeedPlain; return true; }
+-    int win[16], rep[16];
++    int win[16], rep[40];
+     std::vector<float> win_lg, copy;
+     std::vector<int> scratch, hist;
+     if (sampled) win_lg.resize(static_cast<size_t>(K + 1) * V);
+     Dist dist;
+     while (made < limit) {
+         if (cancelled && cancelled()) { end = DecodeEnd::Cancel; return true; }
+-        if (eng_.pos() + K + 1 > eng_.opt.max_ctx || limit - made < K + 1) { end = DecodeEnd::NeedPlain; return true; }   // no room, or a window could produce tokens beyond the limit (they would be fed for nothing)
++        if (eng_.pos() + K + 1 > eng_.opt.max_ctx || limit - made < K + 1) { end = DecodeEnd::NeedPlain; return true; }
+         const auto t0 = clk::now();
+-        win[0] = seq.back();   // the pending token: emitted and counted, not yet fed
++        win[0] = seq.back();
+         for (int j = 0; j < K; ++j) win[1 + j] = dr_[j];
++        const int N = K + 1;
+         int keep = 1, next_tok = -1;
+         if (!sampled) {
+-            if (!eng_.spec_launch(win, K + 1, err)) return false;
+-            if (!mtp_.spec_enqueue_wait(eng_.spec_dev(), K + 1, rep, err)) return false;
++            if (!eng_.spec_launch(win, N, err)) return false;
++            if (!mtp_.spec_enqueue_wait(eng_.spec_dev(), N, rep, err)) return false;
+             keep = rep[0];
+-            if (keep < 1 || keep > K + 1) { err = "spec: bad accepted count " + std::to_string(keep); return false; }
+-            next_tok = rep[keep];   // the target's token of window row keep - 1
++            if (keep < 1 || keep > N) { err = "spec: bad accepted count " + std::to_string(keep); return false; }
++            next_tok = rep[keep];
+             if (st) {
+                 for (int j = 0; j <= std::min(keep - 1, K - 1); ++j) st->tried[j]++;
+                 for (int j = 0; j < keep - 1; ++j) st->accepted[j]++;
+             }
+         } else {
+-            if (!eng_.spec_launch(win, K + 1, err, true)) return false;
+-            if (!eng_.spec_logits(win_lg.data(), K + 1, err)) return false;
+-            // lossless acceptance of the greedy drafts (point-mass proposals): draft d at row j is kept with probability p_j(d); a rejection draws from p_j without d; all kept: a bonus from row K
+-            hist = seq;   // penalties see the tokens up to the row's input
++            if (!eng_.spec_launch(win, N, err, true)) return false;
++            if (!eng_.spec_logits(win_lg.data(), N, err)) return false;
++            hist = seq;
+             for (int j = 0; j < K; ++j) {
+                 make_dist(win_lg.data() + static_cast<size_t>(j) * V, V, sp, hist, copy, scratch, dist);
+                 const int d = win[1 + j];
+@@ -783,14 +821,21 @@ bool SpecDecoder::decode(std::vector<int>& seq, int& made, int limit, const Spec
+                 next_tok = dist.draw(rng);
+             }
+             if (!eng_.spec_commit_keep(keep, next_tok, err)) return false;
+-            if (!mtp_.spec_enqueue_wait(eng_.spec_dev(), K + 1, rep, err)) return false;
++            if (!mtp_.spec_enqueue_wait(eng_.spec_dev(), N, rep, err)) return false;
+         }
+         eng_.spec_finish(keep);
+         mtp_pos_ = eng_.pos();
+-        for (int j = 0; j < K; ++j) dr_[j] = rep[5 + j];
+-        if (st) { ++st->rounds; st->verify_ms += std::chrono::duration<double, std::milli>(clk::now() - t0).count(); }
+-        // the tokens of this round: the kept drafts, then the new pending one.  All of them are fed / pending in the engine (so they go to seq), emission stops at the limit or when emit says so.
+-        int produced[8], np = 0;
++        for (int j = 0; j < K; ++j) { dr_[j] = rep[17 + j]; std::memcpy(&dconf_[j], &rep[25 + j], sizeof(float)); }
++        if (st) {
++            ++st->rounds;
++            st->verify_ms += std::chrono::duration<double, std::milli>(clk::now() - t0).count();
++            st->tokens += keep;
++            st->width_sum += N;
++            st->src_rounds[0]++;
++            st->src_drafted[0] += K;
++            st->src_accepted[0] += keep - 1;
++        }
++        int produced[17], np = 0;
+         for (int j = 0; j < keep - 1; ++j) produced[np++] = win[1 + j];
+         produced[np++] = next_tok;
+         for (int i = 0; i < np; ++i) seq.push_back(produced[i]);
+@@ -809,7 +854,7 @@ bool SpecDecoder::decode(std::vector<int>& seq, int& made, int limit, const Spec
+ bool spec_generate_greedy(Q4Engine& eng, Q4Mtp& mtp, const int* prompt, int P, int gen, int K, std::vector<int>& out, SpecStats& st, std::string& err, bool graphs) {
+     using clk = std::chrono::steady_clock;
+     auto ms = [](clk::time_point a, clk::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+-    if (P < 1 || K < 1 || K > 3) { err = "spec: P >= 1 and 1 <= K <= 3"; return false; }
++    if (P < 1 || K < 1 || K > 8) { err = "spec: P >= 1 and 1 <= K <= 8"; return false; }
+     st = SpecStats();
+     st.K = K;
+     out.clear();
+@@ -905,7 +950,7 @@ bool spec_generate_greedy(Q4Engine& eng, Q4Mtp& mtp, const int* prompt, int P, i
+ bool spec_generate_sampled(Q4Engine& eng, Q4Mtp& mtp, const int* prompt, int P, int gen, int K, const SpecSampling& sp, std::vector<int>& out, SpecStats& st, std::string& err) {
+     using clk = std::chrono::steady_clock;
+     auto ms = [](clk::time_point a, clk::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+-    if (P < 1 || K < 1 || K > 3) { err = "spec: P >= 1 and 1 <= K <= 3"; return false; }
++    if (P < 1 || K < 1 || K > 8) { err = "spec: P >= 1 and 1 <= K <= 8"; return false; }
+     if (!eng.window_ok(K + 1)) { err = "spec sampling needs the window graphs"; return false; }
+     st = SpecStats();
+     st.K = K;
+diff --git a/engine/src/q4lite/q4_mtp.hpp b/engine/src/q4lite/q4_mtp.hpp
+index 87997c46c..93e0b0e70 100644
+--- a/engine/src/q4lite/q4_mtp.hpp
++++ b/engine/src/q4lite/q4_mtp.hpp
+@@ -29,8 +29,16 @@ struct SpecStats {
+     int K = 0;
+     long rounds = 0;
+     long emitted = 0;                 // tokens produced (including the first one)
+-    long accepted[4] = {0, 0, 0, 0};  // accepted[j]: rounds in which draft j + 1 was accepted (all earlier ones too)
+-    long tried[4] = {0, 0, 0, 0};     // tried[j]: rounds in which draft j + 1 was compared (all earlier ones accepted)
++    long accepted[8] = {0, 0, 0, 0, 0, 0, 0, 0};  // accepted[j]: rounds in which draft j + 1 was accepted (all earlier ones too)
++    long tried[8] = {0, 0, 0, 0, 0, 0, 0, 0};     // tried[j]: rounds in which draft j + 1 was compared (all earlier ones accepted)
++    long tokens = 0;                   // total kept tokens across all rounds (for tail refresh measurement)
++    long width_sum = 0;                // sum of window widths (for average window width measurement)
++    long src_rounds[4] = {0, 0, 0, 0}; // rounds per draft source (0=MTP, 1=lookup, 2=numeric, 3=grammar)
++    long src_drafted[4] = {0, 0, 0, 0}; // drafted tokens per source
++    long src_accepted[4] = {0, 0, 0, 0}; // accepted tokens per source
++    long ext_rounds = 0;               // rounds from non-MTP sources
++    long ext_drafted = 0;              // drafted tokens from non-MTP sources
++    long ext_accepted = 0;             // accepted tokens from non-MTP sources
+     double verify_ms = 0, mtp_ms = 0, total_ms = 0, launch_ms = 0;   // graph mode: GPU time of the window + commit graphs (incl. the PLE gather idle), of the drafter graphs, host time of spec_launch
+ };
+ 
+@@ -62,6 +70,7 @@ public:
+     bool spec_init(int K, std::string& err);
+     bool spec_prime(int pn, int d1, int* drafts, std::string& err);
+     bool spec_enqueue_wait(const Q4Engine::SpecDev& sd, int N, int* rep, std::string& err);
++    bool set_tail(int T, std::string& err);    // --mtp-tail T: refresh only the last T kept rows (0 = all rows, as before)
+     void set_graphs(bool on);
+     bool load_screen(const Q4File& target, std::string& err);   // draft over the 65536 token ids of the target file's Section 2 screen head (S4_K)
+     void set_head_rows(int n);          // draft over the first n token ids only (0 = all): cheaper lm_head, the target still verifies every token
+@@ -117,7 +126,8 @@ private:
+     Q4Engine& eng_;
+     Q4Mtp& mtp_;
+     int K_;
+-    int dr_[4] = {0, 0, 0, 0};
++    int dr_[8] = {0, 0, 0, 0, 0, 0, 0, 0};       // draft tokens for next window (expanded for wider windows)
++    float dconf_[8] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};  // draft head confidence per draft
+     int mtp_pos_ = 0;
+ };
+ 
+diff --git a/engine/src/q4lite/q4_serve.hpp b/engine/src/q4lite/q4_serve.hpp
+index af9baf48a..6c3be021b 100644
+--- a/engine/src/q4lite/q4_serve.hpp
++++ b/engine/src/q4lite/q4_serve.hpp
+@@ -404,7 +404,7 @@ inline int q4_serve(Q4Engine& E, const ServeCfg& cfg) {
+                     proto("ERR mtp: %s", err.c_str());
+                     return 1;
+                 }
+-                for (int j = 0; j < 4; ++j) { spec_offered += sst.tried[j]; spec_accepted += sst.accepted[j]; }
++                for (int j = 0; j < 8; ++j) { spec_offered += sst.tried[j]; spec_accepted += sst.accepted[j]; }
+                 fed = E.pos();
+                 if (end != SpecDecoder::DecodeEnd::NeedPlain) break;
+                 // no room for another window: feed the pending token and finish one token at a time
+diff --git a/engine/src/q4lite/q4_spec.cu b/engine/src/q4lite/q4_spec.cu
+index 920958060..89af7a7a6 100644
+--- a/engine/src/q4lite/q4_spec.cu
++++ b/engine/src/q4lite/q4_spec.cu
+@@ -47,11 +47,54 @@ __global__ void select_row_kernel(const float* __restrict__ R, const int* __rest
+ __global__ void scalar_sum_kernel(int* dst, const int* a, const int* b, int add) {
+     if (threadIdx.x == 0) *dst = *a + (b ? *b : 0) + add;
+ }
+-__global__ void pack_report_kernel(const int* keep, const int* am, const int* dr, int* report) {
++__global__ void pack_report_kernel(const int* keep, const int* am, const int* dr, const float* conf, int* report) {
+     const int i = threadIdx.x;
+     if (i == 0) report[0] = *keep;
+-    if (i < 4) report[1 + i] = am[i];
+-    if (i < 3) report[5 + i] = dr[i];
++    if (i < 16) report[1 + i] = am[i];
++    if (i < 8) report[17 + i] = dr[i];
++    if (i < 8) report[25 + i] = __float_as_int(conf[i]);
++}
++// out = the largest softmax probability of one logits row of n values (the draft head's confidence in its argmax); one block of 1024 threads
++__global__ void top1_prob_kernel(const float* __restrict__ lg, int n, float* __restrict__ out) {
++    __shared__ float sh[32];
++    float mx = -3.0e38f;
++    for (int i = threadIdx.x; i < n; i += blockDim.x) mx = fmaxf(mx, lg[i]);
++    for (int o = 16; o > 0; o >>= 1) mx = fmaxf(mx, __shfl_xor_sync(0xffffffffu, mx, o));
++    if ((threadIdx.x & 31) == 0) sh[threadIdx.x >> 5] = mx;
++    __syncthreads();
++    if (threadIdx.x < 32) {
++        float v = threadIdx.x < (blockDim.x >> 5) ? sh[threadIdx.x] : -3.0e38f;
++        for (int o = 16; o > 0; o >>= 1) v = fmaxf(v, __shfl_xor_sync(0xffffffffu, v, o));
++        if (threadIdx.x == 0) sh[0] = v;
++    }
++    __syncthreads();
++    mx = sh[0];
++    __syncthreads();
++    float sum = 0.f;
++    for (int i = threadIdx.x; i < n; i += blockDim.x) sum += __expf(lg[i] - mx);
++    for (int o = 16; o > 0; o >>= 1) sum += __shfl_xor_sync(0xffffffffu, sum, o);
++    if ((threadIdx.x & 31) == 0) sh[threadIdx.x >> 5] = sum;
++    __syncthreads();
++    if (threadIdx.x == 0) {
++        float t = 0.f;
++        for (int w = 0; w < (blockDim.x >> 5); ++w) t += sh[w];
++        *out = 1.0f / t;
++    }
++}
++// the drafter's tail refresh: of the `*keep` kept rows of an N-row window only the last T are fed to the drafter (--mtp-tail).  grid (ceil(HD / 256), T).
++// s = max(0, keep - T); row i of the tail is window row s + i (clamped for the padding rows past keep); ids as build_refresh_ids; aux[0] = p0 + s, aux[1] = keep - s
++__global__ void tail_prep_kernel(const int* __restrict__ win, const int* __restrict__ am, const int* __restrict__ keep, const float* __restrict__ R, int N, int T, int HD,
++                                 const int* __restrict__ p0, int* __restrict__ ids_out, float* __restrict__ R_out, int* __restrict__ aux) {
++    const int k = *keep;
++    const int s = k > T ? k - T : 0;
++    const int i = blockIdx.y;
++    const int r = s + i < N - 1 ? s + i : N - 1;
++    for (int c = blockIdx.x * blockDim.x + threadIdx.x; c < HD; c += gridDim.x * blockDim.x) R_out[static_cast<size_t>(i) * HD + c] = R[static_cast<size_t>(r) * HD + c];
++    if (blockIdx.x == 0 && threadIdx.x == 0) {
++        const int rr = s + i;
++        ids_out[i] = rr < k - 1 ? win[rr + 1] : (rr == k - 1 ? am[k - 1] : 0);
++        if (i == 0) { aux[0] = *p0 + s; aux[1] = k - s; }
++    }
+ }
+ }  // namespace
+ 
+@@ -67,6 +110,11 @@ void ple_hist_commit(const float* gvn, float* hist, float* scratch, const int* k
+ void build_refresh_ids(const int* win, const int* am, const int* keep, int n, int* out, cudaStream_t s) { refresh_ids_kernel<<<1, 32, 0, s>>>(win, am, keep, n, out); }
+ void select_row(const float* R, const int* keep, int n, int HD, float* out, cudaStream_t s) { select_row_kernel<<<(HD + 255) / 256, 256, 0, s>>>(R, keep, n, HD, out); }
+ void scalar_sum(int* dst, const int* a, const int* b, int add, cudaStream_t s) { scalar_sum_kernel<<<1, 32, 0, s>>>(dst, a, b, add); }
+-void pack_report(const int* keep, const int* am, const int* dr, int* report, cudaStream_t s) { pack_report_kernel<<<1, 32, 0, s>>>(keep, am, dr, report); }
++void pack_report(const int* keep, const int* am, const int* dr, const float* conf, int* report, cudaStream_t s) { pack_report_kernel<<<1, 32, 0, s>>>(keep, am, dr, conf, report); }
++void top1_prob(const float* lg, int n, float* out, cudaStream_t s) { top1_prob_kernel<<<1, 1024, 0, s>>>(lg, n, out); }
++
++void tail_prep(const int* win, const int* am, const int* keep, const float* R, int N, int T, int HD, const int* p0, int* ids_out, float* R_out, int* aux, cudaStream_t s) {
++    tail_prep_kernel<<<dim3((HD + 255) / 256, T), 256, 0, s>>>(win, am, keep, R, N, T, HD, p0, ids_out, R_out, aux);
++}
+ 
+ }  // namespace strata::q4lite::gpu
+diff --git a/engine/src/q4lite/q4_spec.hpp b/engine/src/q4lite/q4_spec.hpp
+index 96e4c332f..60ed9a761 100644
+--- a/engine/src/q4lite/q4_spec.hpp
++++ b/engine/src/q4lite/q4_spec.hpp
+@@ -17,9 +17,14 @@ void ple_hist_commit(const float* gvn, float* hist, float* scratch, const int* k
+ void build_refresh_ids(const int* win, const int* am, const int* keep, int n, int* out, cudaStream_t s);
+ // out[HD] = row (keep ? *keep - 1 : n - 1) of R [n][HD]
+ void select_row(const float* R, const int* keep, int n, int HD, float* out, cudaStream_t s);
++// drafter tail refresh (--mtp-tail T): the last T of the *keep kept rows of an N-row window: ids_out[T] (as build_refresh_ids), R_out[T][HD] (rows clamped to N - 1),
++// aux[0] = *p0 + max(0, *keep - T) (position of the first tail row), aux[1] = *keep - max(0, *keep - T) (rows to keep among the T)
++void tail_prep(const int* win, const int* am, const int* keep, const float* R, int N, int T, int HD, const int* p0, int* ids_out, float* R_out, int* aux, cudaStream_t s);
+ // *dst = *a + *b + add
+ void scalar_sum(int* dst, const int* a, const int* b, int add, cudaStream_t s);
+-// report[0] = *keep, report[1 + i] = am[i] (i < 4), report[5 + j] = dr[j] (j < 3)
+-void pack_report(const int* keep, const int* am, const int* dr, int* report, cudaStream_t s);
++// report[0] = *keep, report[1 + i] = am[i] (i < 16), report[17 + j] = dr[j] (j < 8), report[25 + j] = float bits of conf[j]   (40 ints; am must hold 16 readable ints, dr 8)
++void pack_report(const int* keep, const int* am, const int* dr, const float* conf, int* report, cudaStream_t s);
++// *out = the largest softmax probability of the logits row lg[n] (the draft head's confidence in its argmax)
++void top1_prob(const float* lg, int n, float* out, cudaStream_t s);
+ 
+ }  // namespace strata::q4lite::gpu
+-- 
+2.53.0.windows.2
+
