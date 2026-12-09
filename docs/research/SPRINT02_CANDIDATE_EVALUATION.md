@@ -2,11 +2,26 @@
 
 **Status:** Complete systematic evaluation of six candidates against mandatory gates.
 
+> **Correction pass (2026-12-09, end-of-day consolidation).** Several claims in this report
+> were later found to be overstated. They are corrected inline and summarised in
+> [Corrections](#corrections-2026-12-09). The gate verdicts are unchanged; the wording is not.
+
 ## Executive Summary
 
 **All six candidates fail at least one mandatory gate in their current state.**
 
-The production baseline runs at 9508/10240 expert slots resident (92.85%), with 732 expert pairs requiring CPU/PCIe execution per round. This prevents the all-resident zero-doorbell graph from engaging, which was the most promising optimization candidate.
+The production baseline runs at 9508/10240 expert slots resident (92.85%), leaving 732 expert
+pairs that are not resident. This prevents the all-resident zero-doorbell graph from engaging,
+which was the most promising optimization candidate.
+
+> **Correction:** "732 expert pairs requiring CPU/PCIe execution per round" is wrong. A missing
+> cache slot is a *residency* fact, not a count of per-round CPU expert executions. The engine
+> reports CPU expert load separately, as `CPU experts <distinct> / <routed> per layer`, and at
+> the 2026-12-09 baseline that figure was a small fraction per layer — not 732 per round.
+
+> **Correction:** Cache occupancy is not a routing-weighted hit rate. `9508/10240` slots resident
+> says nothing about what fraction of *routed* expert rows hit the cache, because slots are not
+> weighted by routing frequency. No hit-rate claim may be derived from slot counts.
 
 No optimization can be delivered under the acceptance criteria without either:
 1. **Configuration change** that forces full residency (risky VRAM behavior)
@@ -72,14 +87,23 @@ No optimization can be delivered under the acceptance criteria without either:
 | **Novelty** | ⚠️ UNCLEAR | Chain already pipelined via `prepare_chain` (`mtp.cpp:2098`), pre-captures `T = 1..max_t_` |
 | **Compatibility** | ✅ PASS | SM86 supported |
 | **Correctness** | ⚠️ UNCLEAR | Chain steps are dependent; changes risk K/V consistency |
-| **Performance** | ⚠️ UNCLEAR | 1.731 ms/round for 2.65 tokens/round is **inherent to autoregressive drafting**. `SPRINT01B` report (line 77) states "the 1.731 ms/round of MTP drafting in the baseline is dominated by the **serial chain steps**... That cost is inherent to autoregressive drafting, not to catch-up breadth." |
+| **Performance** | ⚠️ UNCLEAR | 1.731 ms/round for 2.65 tokens/round. `SPRINT01B` attributes this to the **serial chain steps**. |
+
+> **Correction:** The measured 1.731 ms/round is an *observed* figure, **not a theoretical lower
+> bound** on MTP drafting cost. It was measured with a specific window width, expert cache size
+> and generated token sequence, and it includes per-round host overhead. Calling it a floor
+> overstates the evidence: a faster implementation has not been ruled out by this measurement.
+> What *is* supported is the weaker claim that the cost is dominated by dependent chain steps.
 
 **Decisive Evidence:**
 - `SPRINT01B_PRODUCTION_TAIL_REFRESH.md:76-78`: "The 1.731 ms/round... is dominated by the serial chain steps, each a dependent graph launch with its own 512-expert read. That cost is inherent to autoregressive drafting."
 - Chain already pre-captured and pipelined; no specific inefficiency identified
 - Drafting is bounded by `max_steps = min(max_t_ - 1, max_drafts_, max_cells - (p + a))` at line 1902
 
-**Conclusion:** **REJECTED** — fails Performance Gate (cost is inherent to the algorithm, not an implementation gap) and lacks Novelty (already pipelined).
+**Conclusion:** **REJECTED** — fails the Performance Gate on available evidence (no identified
+implementation gap; the cost is attributed to dependent chain steps) and lacks Novelty (already
+pipelined). The rejection rests on the absence of an identified target, **not** on a proven lower
+bound. See the correction above.
 
 ---
 
@@ -145,6 +169,14 @@ for (int64_t l = lb_; l < le_ && all_ok; ++l) {
 3. **Draft Head Overhead:** 2 MiB for draft head structure
 4. **MTP Private State:** ~536 MiB total for MTP layer
 
+**How the reserve is changed — verified 2026-12-09:**
+- `STRATA_WDDM_VRAM_FLOOR=<N>` sets a **floor** on the engine's own reserve policy. It did **not**
+  reduce the actual reserve: the run with `STRATA_WDDM_VRAM_FLOOR=1024` still logged
+  `keeping 1280 MiB VRAM reserve` and still reserved 1280 MiB.
+- `--vram-reserve-mib N` **does** override the default policy. The engine states this explicitly
+  in the same log line. It is the only supported way to change the reserve, and any such run must
+  be labelled as a non-default configuration.
+
 **Forced Full Residency Would Require:**
 - Increasing expert cache from 9508 → 10240 slots (+732 slots × ~1.81 MiB/slot ≈ +1.33 GiB)
 - Reducing VRAM reserve or post-cache allocation
@@ -209,9 +241,45 @@ If Option A is rejected, Sprint 02 concludes with a blocker report and pivots to
 | All-resident graph declined in production | **VERIFIED** | Baseline log lacks "(100% VRAM resident: zero-doorbell graph)" suffix |
 | Expert cache reduced for VRAM safety | **VERIFIED** | Baseline log: "shrinking the expert cache" and "1280 MiB VRAM reserve" |
 | Tail Refresh already implemented | **VERIFIED** | `SPRINT01B_PRODUCTION_TAIL_REFRESH.md` and `mtp.cpp:1897` |
-| Chain steps dominate MTP cost | **ESTIMATED** | `SPRINT01B:77` analysis of 1.731 ms/round vs 2.65 tokens/round |
+| `STRATA_WDDM_VRAM_FLOOR=1024` does not lower the reserve | **VERIFIED** | 2026-12-09 run B3 kept `keeping 1280 MiB VRAM reserve` |
+| `--vram-reserve-mib N` overrides the reserve policy | **VERIFIED** | Engine log line: "explicit --vram-reserve-mib N overrides" |
+| Chain steps dominate MTP round cost | **ESTIMATED** | `SPRINT01B:77` analysis of 1.731 ms/round vs 2.65 tokens/round |
 | Full residency requires ~1.33 GiB additional VRAM | **ESTIMATED** | Calculated from 732 slots × 1.81 MiB/slot (16.71 GiB / 9508 slots) |
 | WDDM paging risk if cache increased | **HYPOTHESIS** | Derived from `engine.log` WDDM reserve policy; not tested |
+| Missing slots equal per-round CPU expert executions | **FAILED** | Contradicted by the separate `CPU experts ... per layer` metric |
+| Slot occupancy is a routing-weighted hit rate | **FAILED** | Slots are unweighted; no hit rate is derivable |
+| 1.731 ms/round is a theoretical lower bound | **FAILED** | Single observed measurement, not a bound |
+| Aggregate kernel/host times are removable critical-path latency | **FAILED** | Overlapping and host-side intervals are not additive on the critical path |
+| Production catch-up trimming ≡ Q4Lite Tail Refresh | **FAILED** | Different operations; see `SPRINT01B_PRODUCTION_TAIL_REFRESH.md` |
+| Full expert residency is achievable and helps | **NOT TESTED** | Never measured with default safeguards |
+| Zero-doorbell graph performance | **NOT TESTED** | Graph never activated in any archived log |
+
+---
+
+## Corrections (2026-12-09)
+
+Explicit corrections applied during the end-of-day consolidation. The gate verdicts are unchanged;
+the supporting wording was overstated.
+
+| # | Earlier claim | Corrected statement |
+|---|---|---|
+| 1 | Missing expert-cache slots are equivalent to CPU expert executions per round | They are not. Missing slots are a residency fact. The engine reports CPU expert load separately as `CPU experts <distinct> / <routed> per layer`. |
+| 2 | Cache occupancy is a cache hit rate | It is not. Cache occupancy is unweighted slot count; a routing-weighted hit rate was never measured. |
+| 3 | MTP's measured 1.731 ms/round is a theoretical lower bound | It is a single observed measurement under specific conditions, not a bound on achievable performance. |
+| 4 | Aggregate CUDA kernel durations and host wait times sum to removable critical-path latency | They do not. Aggregate and host-wait intervals overlap and include host gaps; they are not automatically additive on the critical path. |
+| 5 | Production catch-up trimming and Q4Lite Tail Refresh are strictly identical operations | They are not strictly identical. Production trims via `T = a + 1`; the Q4Lite path had no equivalent trim. The redundancy conclusion stands, but the equivalence claim does not. |
+| 6 | `STRATA_WDDM_VRAM_FLOOR=1024` reduces the VRAM reserve | It did not. The 2026-12-09 B3 run retained the full 1280 MiB reserve. Only `--vram-reserve-mib N` overrides the policy. |
+| 7 | Tail Refresh should be pursued further | Tail Refresh remains **rejected** for the current sprint: additionally skipping *accepted* cells has no demonstrated safe performance benefit and risks drafter K/V correctness. |
+
+### Status of the open questions
+
+- **Full expert residency** (10240/10240 slots) with the default memory safeguards: **NOT TESTED**.
+- **Zero-doorbell all-resident graph performance**: **NOT TESTED**.
+- **Graph A/B at matched context**: **NOT TESTED**.
+
+The repaired harness `scripts/experiments/sprint02b-manual-tests.ps1` covers these as discrete,
+explicitly selected experiments (`ZeroDoorbell`, `GraphControl`/`GraphResident`); it does not run
+them automatically.
 
 ---
 

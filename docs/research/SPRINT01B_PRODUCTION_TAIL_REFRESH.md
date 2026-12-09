@@ -24,9 +24,14 @@ if (!mtp_catchup_all()) T = a + 1;
 
 This **is** Tail Refresh. `T = a + 1` truncates the catch-up to exactly the last
 `a + 1` cells — the accepted row and everything after the last rejection
-boundary. Rejected rows are skipped. That is precisely the "refresh only the last
+boundary. Rejected rows are skipped. That is the "refresh only the last
 T kept rows" semantics the Q4Lite experiment implemented, and it is the
 **default** behaviour in production.
+
+> **Correction (2026-12-09):** The two are **not strictly identical operations**. Production
+> trims unconditionally via `T = a + 1`; the Q4Lite `Q4Mtp` had no equivalent trim at all, and
+> `--mtp-tail T` was introduced there to *add* one. The redundancy conclusion below is
+> unaffected, but the equivalence claim was overstated.
 
 The only way to get the un-optimised behaviour is `STRATA_MTP_CATCHUP_ALL=1`
 (`mtp.cpp:99-105`), a diagnostic that deliberately turns the optimisation
@@ -74,8 +79,13 @@ None in the catch-up. The remaining per-round work is:
 | `stage_source_R` | `T` rows, device-to-device | Yes — a no-op when `src_R_` is null or equals `window_R_` (`mtp.cpp:2088`) |
 
 The 1.731 ms/round of MTP drafting in the baseline is dominated by the **serial
-chain steps**, each a dependent graph launch with its own 512-expert read. That
-cost is inherent to autoregressive drafting, not to catch-up breadth.
+chain steps**, each a dependent graph launch with its own 512-expert read.
+
+> **Correction (2026-12-09):** This is an *observed* measurement, **not a theoretical lower
+> bound** on drafting cost, and "inherent to autoregressive drafting" is stronger than the
+> evidence supports. The figure was measured with one window width, one expert cache size and
+> one generated token sequence, and it includes per-round host overhead. A faster chain
+> implementation has not been ruled out by this number.
 ### 3. Can limiting catch-up to the last T cells reduce GPU work
 
 **No.** It would reduce work below the accepted row, which the production code
@@ -126,6 +136,8 @@ today's default, and `N = 0` (full refresh) does more.
 | Graphs cached per `T`, budget pre-allocated | **VERIFIED** | `mtp.hpp:293,353`; `mtp.cpp:1605`, `prepare_chain` |
 | Production runs without `STRATA_MTP_CATCHUP_ALL` | **VERIFIED** | Baseline log shows trimmed acceptance buckets |
 | Chain steps dominate MTP round cost | **ESTIMATED** | 1.731 ms/round over 3086 rounds vs 2.65 tokens/round |
+| 1.731 ms/round is a lower bound on drafting cost | **FAILED** | Single observed measurement, not a bound |
+| Production trim ≡ Q4Lite `--mtp-tail` | **FAILED** | Different operations; Q4Lite had no equivalent trim |
 | A tail flag would regress acceptance | **HYPOTHESIS** | Derived from the upstream KV-overwrite invariant; not measured |
 
 ## Outcome
@@ -137,3 +149,6 @@ comparison against itself.
 The correct next candidate is the serial draft chain, not catch-up breadth: the
 1.731 ms/round is dependent-step latency, which is where `chain_launch` /
 `chain_extend` pipelining (`mtp.cpp:2126`) already points.
+
+Tail Refresh stays **rejected** for the current sprint: additionally skipping *accepted* cells
+has no demonstrated safe performance benefit.

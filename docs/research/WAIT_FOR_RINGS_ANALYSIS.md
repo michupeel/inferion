@@ -70,6 +70,14 @@ timers. **Do not treat the four timers as the whole round.**
 - Not a single kernel: it is the sum of 40 layer-gated GPU segments plus any GPU idle gaps
   between them (e.g. waiting for CPU-published expert plans via flagA/flagB doorbells,
   `verify.cpp:4828-4837`).
+
+> **Correction (2026-12-09, end-of-day consolidation):** Aggregate CUDA kernel durations and
+> host wait times are **not automatically removable critical-path latency**. Kernel durations
+> aggregated from a profiler timeline overlap each other and overlap host-side work; summing
+> them overstates the span. The additivity claim in §1.3 holds only for the four *window*
+> timers measured at their accumulation sites, and §1.3 already warns that they are not the
+> whole round. No claim of the form "removing X saves N ms/round" may be made from aggregated
+> kernel times alone.
 ## 2. Candidate components inside the 7.871 ms (HYPOTHESIS until profiled)
 
 | Component | Evidence it exists | How to isolate |

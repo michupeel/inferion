@@ -24,10 +24,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`tests/quantization/test_phase5f_fixtures.cpp`, registered in CTest)
 - Functional coding benchmark suite with isolated subprocess evaluation
   (`benchmarks/coding/`, `scripts/coding-benchmark/evaluate_generated.py`)
+- Verified 2026-12-09 expert-residency benchmark record
+  (`benchmarks/results/qwen4_sm86_expert_residency_1024tok_2026-12-09.json`): four single-run
+  probes at 513-token prompt / 1024 generated tokens on RTX 3090 SM86. Best short run 244.07
+  tok/s at 9666/10240 expert slots. All metrics re-verified against the raw local logs.
+- Repaired manual residency harness (`scripts/experiments/sprint02b-manual-tests.ps1`):
+  explicit experiment selection, dry-run mode, mandatory `--ple-gguf`, preflight path and
+  RAM/commit/GPU safety checks, timestamped logs, environment restoration, no automatic
+  GPU execution and no process termination.
 
 ### Changed
 - Updated `.gitignore` to exclude machine-specific inference results and build artifacts
 - Repository status updated from "Discovery phase" to active research with verified benchmarks
+- Corrected overstated research conclusions in `docs/research/`: cache occupancy is not a
+  hit rate, missing slots are not per-round CPU expert executions, the measured 1.731 ms/round
+  MTP figure is not a lower bound, aggregate kernel/host times are not automatically removable
+  critical-path latency, and production catch-up trimming is not strictly identical to the
+  Q4Lite Tail Refresh experiment. Tail Refresh remains rejected.
+- Recorded that `STRATA_WDDM_VRAM_FLOOR=1024` does not reduce the actual VRAM reserve
+  (verified 2026-12-09); only `--vram-reserve-mib N` overrides the engine's default policy.
+- `scripts/parse_engine_log.py`: fixed an inverted condition in the `NO_TERMINATION_LINE`
+  check that contradicted its own documented intent and failed its unit test.
 
 ### Verified Benchmark Results (Phase 3)
 - **Best long coding throughput:** 248.48 tok/s (MTP K2 + suffix, 8192 tokens)
@@ -40,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - All performance results reflect the integrated upstream Strata engine, not original Inferion CUDA kernels
 - The 300 tok/s target remains unachieved on representative workloads
 - Functional correctness of generated code has NOT been established
+- Full expert residency and zero-doorbell graph performance remain **NOT TESTED**
+- The 8192-token long-coding baseline is a separate workload from the 1024-token
+  residency probes and is not superseded by them
 - See [ROADMAP.md](ROADMAP.md) for detailed phase status and next steps
 
 ## [0.0.0] - 2026-12-07 (milestone/first-inference-sm86)

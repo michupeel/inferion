@@ -118,7 +118,47 @@ The CPU-side fixture validation already passes in CI-style builds:
 The sentinel diagnostic answers the IQ4_XS/NVFP4 zero-error anomaly: if output rows still hold
 -999.0 after launch, the kernel did not execute. Record results in `benchmarks/results/`.
 
-## 9. After completion
+## 9. Expert residency harness (Sprint 02B)
+
+`scripts/experiments/sprint02b-manual-tests.ps1` builds and runs **one** explicitly selected
+residency experiment against the production executable.
+
+```powershell
+# Dry run first: validates paths and prints the resolved command. No GPU workload.
+.\scripts\experiments\sprint02b-manual-tests.ps1 -Experiment B2-Matching
+
+# Actual run (requires -Execute; preflight then enforces RAM/commit/GPU safety).
+.\scripts\experiments\sprint02b-manual-tests.ps1 -Experiment B2-Matching -Execute
+```
+
+Experiments: `A-Control`, `B1-Matching`, `B2-Matching`, `Smoke`, `ZeroDoorbell`,
+`GraphControl`, `GraphResident`, `LongCoding8192`, `Custom`. Overridable:
+`-MaxContext`, `-MaxNew`, `-ExpertCache`, `-VramReserveMib`, `-Label`, `-ResultsDir`.
+
+Environment overrides for non-default paths: `INFERION_STRATA_EXE`, `INFERION_ARTIFACT_DIR`,
+`INFERION_MTP_DIR`, `INFERION_PROMPT_IDS`, `INFERION_RESULTS_DIR`, `INFERION_PLE_GGUF`,
+`INFERION_MODEL_DIR`. No private absolute path is hardcoded.
+
+Rules the harness enforces:
+- `--ple-gguf` is mandatory. Without it the engine silently skips layer 1's PLE and changes
+  every number downstream.
+- It never sets `STRATA_*` variables, so baseline conditions are preserved.
+- It never terminates a process and never chains experiments.
+- The VRAM reserve is only changed when `-VramReserveMib` is passed explicitly.
+
+### VRAM reserve: what actually works
+
+Verified 2026-12-09:
+
+- `STRATA_WDDM_VRAM_FLOOR=1024` did **not** reduce the actual reserve. The run still logged
+  `keeping 1280 MiB VRAM reserve` and reserved 1280 MiB. The variable is a **floor** on the
+  engine's own policy, not a setter.
+- `--vram-reserve-mib N` **does** override the default policy; the engine says so in the same
+  log line. Only use it deliberately, and label the run as a non-default configuration.
+
+Do not reduce the WDDM reserve preemptively.
+
+## 10. After completion
 
 - Commit any new result JSONs (aggregate metrics only; no raw logs with private paths).
 - Update `benchmarks/state.json` with the latest run directory and findings.
@@ -133,3 +173,5 @@ The sentinel diagnostic answers the IQ4_XS/NVFP4 zero-error anomaly: if output r
   prepared model artifacts.
 - Do not commit raw engine logs containing private filesystem paths; preserve aggregated metrics
   and configuration metadata only.
+- Do not disable the WDDM reserve wholesale; it exists to stop the driver paging expert memory
+  to host RAM, and paging would negate any measurement.
