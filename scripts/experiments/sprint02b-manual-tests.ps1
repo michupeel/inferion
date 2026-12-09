@@ -1,365 +1,500 @@
-<#
+﻿<#
 .SYNOPSIS
-Full expert residency experiment for Sprint 02B - Manual GPU Test Procedure.
+Manual expert-residency benchmark harness for the Qwen4-35B-A3B production engine (SM86/Ampere).
 
 .DESCRIPTION
-Tests whether full expert residency (10240/10240 slots) enables the zero-doorbell
-CUDA Graph and produces measurable improvement.
+Replaces the former malformed sprint02b-manual-tests.ps1. This script builds and validates a
+single strata.exe generate command for one explicitly selected experiment. It never chains
+experiments, never terminates any process, and never reduces the WDDM safety reserve on its
+own initiative.
 
-THIS SCRIPT PREPARES COMMANDS. It does NOT execute GPU workloads.
-The maintainer must stop all inference backends before manual execution.
+Nothing runs on the GPU unless the maintainer passes -Execute. Without it the script performs
+preflight validation and prints the resolved command (dry run).
+
+Correctness notes carried over from the 2026-12-09 verified runs:
+  * --ple-gguf is REQUIRED. The engine help states that without it layer 1's PLE is silently
+    skipped, which changes every number downstream.
+  * STRATA_WDDM_VRAM_FLOOR sets a FLOOR on the engine's own reserve policy. Verified on
+    2026-12-09: STRATA_WDDM_VRAM_FLOOR=1024 did NOT lower the actual reserve; the engine kept
+    1280 MiB. Only --vram-reserve-mib N overrides the default policy, so that is the sole
+    supported way to change the reserve and it is opt-in via -VramReserveMib.
+  * Expert cache occupancy (slots resident) is NOT a cache hit rate and NOT a count of CPU
+    expert executions per round. The engine reports those separately.
+  * Expert residency and zero-doorbell graph activation are separate questions. -ExpertCache
+    controls slots; nothing in this script asserts or forces graph selection.
+
+.PARAMETER Experiment
+One of: A-Control, B2-Matching, B1-Matching, Smoke, ZeroDoorbell, GraphControl, GraphResident,
+LongCoding8192, Custom. Selects a single named configuration; no automatic sequencing.
+
+.EXAMPLE
+.\scripts\experiments\sprint02b-manual-tests.ps1 -Experiment B2-Matching
+Dry run: prints the resolved command, validates paths, executes no GPU workload.
+
+.EXAMPLE
+.\scripts\experiments\sprint02b-manual-tests.ps1 -Experiment B2-Matching -Execute
+Runs the single selected experiment after preflight, with timestamped logging.
+
+.NOTES
+PowerShell 5.1 compatible. No personal usernames or absolute private paths are hardcoded; all
+locations resolve from $PSScriptRoot and can be overridden by environment variables.
 #>
 
-Write-Host @"
+[CmdletBinding(PositionalBinding = $false)]
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidateSet('A-Control', 'B1-Matching', 'B2-Matching', 'Smoke', 'ZeroDoorbell',
+        'GraphControl', 'GraphResident', 'LongCoding8192', 'Custom')]
+    [string]$Experiment,
 
-================================================================================
-SPRINT 02B: FULL EXPERT RESIDENCY EXPERIMENT
-================================================================================
-Write-Host @"
-EXPERIMENT A COMMAND:
---------------------------------------------------------------------------------
-# Existing production baseline with automatic cache sizing
-`$env:STRATA_VERIFY_DEVICE_HITS = "1"
-`$env:STRATA_SM86_PERF = "1"
+    [int]$MaxContext = 0,
+    [int]$MaxNew = 0,
+    [string]$ExpertCache = '',
+    [int]$VramReserveMib = 0,
+    [switch]$Execute,
+    [switch]$SkipGpuCheck,
+    [string]$ResultsDir = '',
+    [string]$Label = ''
+)
 
-& "D:\inferion\build-recovery\qwen4-gguf-v19.50\strata-qwen4-gguf\strata.exe" `
-    --pack "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\pack" `
-    --native "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" `
-    --native-dense-gguf "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" `
-    --expert-profile "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\profile.bin" `
-    --expert-cache auto `
-    --ple-io direct `
-    --spec 3 `
-    --suffix-draft 0 `
-    --prefill 256 `
-    --tokens (Get-Content "D:\inferion\build-recovery\long-coding\prompt-ids.txt" -Raw).Trim() `
-    --max-new 512 `
-    --max-context 16384 `
-    --gpu 0 `
-    --greedy `
-    --stop-eos `
-    --mtp "D:\inferion\build-recovery\model-cache\mtp-qwen4-35b-a3b-iq4_nl" `
-    --draft mtp `
-    *>&1 | Tee-Object -FilePath "D:\inferion\benchmarks\results\sprint02b-control-$(Get-Date -Format 'yyyy-MM-ddTHH-mm-ss').log"
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+# ---------------------------------------------------------------------------
+# Path resolution (no hardcoded personal usernames or private absolute paths)
+# ---------------------------------------------------------------------------
 
-EXPECTED LOG OUTPUT:
-  - "expert cache 9508 slots" or similar (not 10240)
-  - "doorbell graph" or no "zero-doorbell" mention
-  - Decode: ~246 tok/s
+function Get-RepoRoot {
+    return (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+}
 
-MONITORING (run in separate window):
-  nvidia-smi dmon -s mu -c 30
+function Resolve-ExperimentPaths {
+    param([Parameter(Mandatory)][string]$RepoRoot)
 
-================================================================================
-EXPERIMENT B: FULL RESIDENCY SMOKE TEST
-================================================================================
+    $p = [ordered]@{}
+    $p.RepoRoot = $RepoRoot
+    $p.StrataExe = if ($env:INFERION_STRATA_EXE) { $env:INFERION_STRATA_EXE }
+        else { Join-Path $RepoRoot 'build-recovery\qwen4-gguf-v19.50\strata-qwen4-gguf\strata.exe' }
+    $p.ArtifactDir = if ($env:INFERION_ARTIFACT_DIR) { $env:INFERION_ARTIFACT_DIR }
+        else { Join-Path $RepoRoot 'build-recovery\model-cache\b6655e2d1da0d11e250f' }
+    $p.MtpDir = if ($env:INFERION_MTP_DIR) { $env:INFERION_MTP_DIR }
+        else { Join-Path $RepoRoot 'build-recovery\model-cache\mtp-qwen4-35b-a3b-iq4_nl' }
+    $p.PromptIds = if ($env:INFERION_PROMPT_IDS) { $env:INFERION_PROMPT_IDS }
+        else { Join-Path $RepoRoot 'build-recovery\long-coding\prompt-ids.txt' }
+    $p.ResultsDir = if ($ResultsDir) { $ResultsDir }
+        elseif ($env:INFERION_RESULTS_DIR) { $env:INFERION_RESULTS_DIR }
+        else { Join-Path $RepoRoot 'benchmarks\results' }
 
-FORCES full residency with reduced WDDM safety reserve.
-Short 128-token generation to verify graph selection.
+    # --ple-gguf must be the ORIGINAL second GGUF shard. Resolve it explicitly;
+    # never guess, because a missing PLE shard silently changes every number.
+    $p.PleGguf = $env:INFERION_PLE_GGUF
+    if (-not $p.PleGguf) {
+        $modelDir = $env:INFERION_MODEL_DIR
+        if ($modelDir -and (Test-Path -LiteralPath $modelDir)) {
+            $shards = @(Get-ChildItem -LiteralPath $modelDir -Filter '*UD-Q4_K_S-*-of-*.gguf' -File | Sort-Object Name)
+            if ($shards.Count -ge 2) { $p.PleGguf = $shards[1].FullName }
+        }
+    }
+    return [pscustomobject]$p
+}
 
-EXPERIMENT B COMMAND:
---------------------------------------------------------------------------------
-# Force 10240 slots with reduced safety margin
-`$env:STRATA_WDDM_VRAM_FLOOR = "0"      # Disable WDDM paging prevention
-`$env:STRATA_VERIFY_DEVICE_HITS = "1"
-`$env:STRATA_SM86_PERF = "1"
+function Test-ExperimentPaths {
+    param([Parameter(Mandatory)][object]$Paths)
 
-& "D:\inferion\build-recovery\qwen4-gguf-v19.50\strata-qwen4-gguf\strata.exe" `
-    --pack "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\pack" `
-    --native "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" `
-    --native-dense-gguf "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" `
-    --expert-profile "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\profile.bin" `
-    --expert-cache 10240 `
-    --ple-io direct `
-    --spec 3 `
-    --suffix-draft 0 `
-Write-Host @"
+    $errors = @()
+    if (-not (Test-Path -LiteralPath $Paths.StrataExe)) { $errors += "strata.exe not found: $($Paths.StrataExe)" }
+    if (-not (Test-Path -LiteralPath $Paths.ArtifactDir)) { $errors += "artifact dir not found: $($Paths.ArtifactDir)" }
+    if (-not (Test-Path -LiteralPath (Join-Path $Paths.ArtifactDir 'pack'))) {
+        $errors += "pack directory missing under the artifact dir"
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $Paths.ArtifactDir 'trunk40.gguf'))) {
+        $errors += "trunk40.gguf missing under the artifact dir"
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $Paths.ArtifactDir 'profile.bin'))) {
+        $errors += "profile.bin missing under the artifact dir (required by --expert-profile)"
+    }
+    if (-not (Test-Path -LiteralPath $Paths.MtpDir)) { $errors += "MTP artifact dir not found: $($Paths.MtpDir)" }
+    if (-not (Test-Path -LiteralPath $Paths.PromptIds)) { $errors += "prompt ids file not found: $($Paths.PromptIds)" }
+    if (-not $Paths.PleGguf) {
+        $errors += '--ple-gguf could not be resolved. Set INFERION_PLE_GGUF to the original second GGUF shard, ' +
+            'or INFERION_MODEL_DIR to the directory holding both UD-Q4_K_S shards. ' +
+            'Without it the engine silently skips layer 1 PLE and every metric becomes incomparable.'
+    } elseif (-not (Test-Path -LiteralPath $Paths.PleGguf)) {
+        $errors += "PLE shard not found: $($Paths.PleGguf)"
+    }
 
-================================================================================
-EXPERIMENT C: CONTROLLED COMPARISON (if B succeeds)
-================================================================================
+    foreach ($e in $errors) { Write-Host "PREFLIGHT ERROR: $e" -ForegroundColor Red }
+    return ($errors.Count -eq 0)
+}
 
-Compare doorbell vs all-resident with IDENTICAL configuration.
-If B required context reduction, run matching control at same context.
+# ---------------------------------------------------------------------------
+# Safety preflight: host RAM, commit headroom, GPU idleness, competing processes
+# ---------------------------------------------------------------------------
 
-NOTE: Adjust --max-context if Experiment B required reduction.
-Both experiments MUST use same context for fair comparison.
+function Test-HostHeadroom {
+    param([int]$MinimumGiB = 24)
 
-EXPERIMENT C1: Doorbell graph baseline (matching context)
---------------------------------------------------------------------------------
-`$env:STRATA_VERIFY_DEVICE_HITS = "1"
-`$env:STRATA_SM86_PERF = "1"
+    $errors = @()
+    try {
+        $mem = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory -ErrorAction Stop
+        $ramGiB = [double]$mem.AvailableMBytes / 1024
+        $commitHeadroomGiB = ([double]$mem.CommitLimit - [double]$mem.CommittedBytes) / 1GB
 
-& "D:\inferion\build-recovery\qwen4-gguf-v19.50\strata-qwen4-gguf\strata.exe" `
-    --pack "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\pack" `
-    --native "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" `
-    --native-dense-gguf "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" `
-    --expert-profile "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\profile.bin" `
-    --expert-cache auto `
-    --ple-io direct `
-    --spec 3 `
-    --suffix-draft 0 `
-    --prefill 256 `
-    --tokens (Get-Content "D:\inferion\build-recovery\long-coding\prompt-ids.txt" -Raw).Trim() `
-    --max-new 1024 `
-    --max-context 12288 `
-    --gpu 0 `
-    --greedy `
-    --stop-eos `
-    --mtp "D:\inferion\build-recovery\model-cache\mtp-qwen4-35b-a3b-iq4_nl" `
-    --draft mtp `
-    *>&1 | Tee-Object -FilePath "D:\inferion\benchmarks\results\sprint02b-compare-doorbell-$(Get-Date -Format 'yyyy-MM-ddTHH-mm-ss').log"
+        Write-Host ("  RAM headroom:     {0:N2} GiB" -f $ramGiB)
+        Write-Host ("  Commit headroom:  {0:N2} GiB" -f $commitHeadroomGiB)
 
-EXPERIMENT C2: All-resident graph (matching context)
---------------------------------------------------------------------------------
-`$env:STRATA_WDDM_VRAM_FLOOR = "0"
-`$env:STRATA_VERIFY_DEVICE_HITS = "1"
-`$env:STRATA_SM86_PERF = "1"
+        if ($ramGiB -lt $MinimumGiB) {
+            $errors += ("Insufficient available RAM: {0:N2} GiB; require {1} GiB." -f $ramGiB, $MinimumGiB)
+        }
+        if ($commitHeadroomGiB -lt $MinimumGiB) {
+            $errors += ("Insufficient commit headroom: {0:N2} GiB; require {1} GiB." -f $commitHeadroomGiB, $MinimumGiB)
+        }
+    } catch {
+        $errors += "Cannot verify host memory headroom: $_"
+    }
 
-& "D:\inferion\build-recovery\qwen4-gguf-v19.50\strata-qwen4-gguf\strata.exe" `
-    --pack "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\pack" `
-    --native "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" `
-    --native-dense-gguf "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" `
-    --expert-profile "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\profile.bin" `
-Write-Host @"
+    foreach ($e in $errors) { Write-Host "SAFETY ERROR: $e" -ForegroundColor Red }
+    return ($errors.Count -eq 0)
+}
 
-================================================================================
-EXPERIMENT D: REPRESENTATIVE BENCHMARK (if C shows promise)
-================================================================================
+function Test-GpuAvailable {
+    param(
+        [int]$DeviceId = 0,
+        [int]$MinimumFreeMib = 20480
+    )
 
-Full 8192-token coding benchmark with production configuration.
-ONLY execute if Experiment C demonstrates measurable improvement.
+    $nvsmit = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+    if (-not $nvsmit) {
+        Write-Host 'SAFETY ERROR: nvidia-smi not found; GPU state cannot be verified.' -ForegroundColor Red
+        return $false
+    }
 
-NOTE: May require context reduction if full residency doesn't fit at 16384.
+    $gpuLines = @(& nvidia-smi --query-gpu=index,memory.free,memory.total --format=csv,noheader,nounits 2>$null)
+    if ($LASTEXITCODE -ne 0 -or $gpuLines.Count -eq 0) {
+        Write-Host 'SAFETY ERROR: GPU memory query failed.' -ForegroundColor Red
+        return $false
+    }
 
-EXPERIMENT D COMMAND:
---------------------------------------------------------------------------------
-`$env:STRATA_WDDM_VRAM_FLOOR = "0"
-`$env:STRATA_VERIFY_DEVICE_HITS = "1"
-`$env:STRATA_SM86_PERF = "1"
+    $errors = @()
+    $found = $false
+    foreach ($line in $gpuLines) {
+        $f = $line -split ','
+        if ($f.Count -ne 3) { continue }
+        $idx = 0; $free = 0; $total = 0
+        if (-not [int]::TryParse($f[0].Trim(), [ref]$idx)) { continue }
+        if (-not [int]::TryParse($f[1].Trim(), [ref]$free)) { continue }
+        if (-not [int]::TryParse($f[2].Trim(), [ref]$total)) { continue }
+        if ($idx -eq $DeviceId) {
+            $found = $true
+            Write-Host ("  GPU {0}: {1}/{2} MiB free" -f $idx, $free, $total)
+            if ($free -lt $MinimumFreeMib) {
+                $errors += ("GPU {0} has only {1} MiB free; require {2} MiB." -f $idx, $free, $MinimumFreeMib)
+            }
+        }
+    }
+    if (-not $found) {
+        Write-Host "SAFETY ERROR: target GPU $DeviceId is not enumerated by nvidia-smi." -ForegroundColor Red
+        return $false
+    }
 
-& "D:\inferion\build-recovery\qwen4-gguf-v19.50\strata-qwen4-gguf\strata.exe" `
-    --pack "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\pack" `
-    --native "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" `
-    --native-dense-gguf "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\trunk40.gguf" `
-    --expert-profile "D:\inferion\build-recovery\model-cache\b6655e2d1da0d11e250f\profile.bin" `
-    --expert-cache 10240 `
-    --ple-io direct `
-    --spec 3 `
-    --suffix-draft 0 `
-    --prefill 256 `
-    --tokens (Get-Content "D:\inferion\build-recovery\long-coding\prompt-ids.txt" -Raw).Trim() `
-    --max-new 8192 `
-    --max-context 16384 `
-    --gpu 0 `
-    --greedy `
-    --stop-eos `
-    --mtp "D:\inferion\build-recovery\model-cache\mtp-qwen4-35b-a3b-iq4_nl" `
-    --draft mtp `
-    *>&1 | Tee-Object -FilePath "D:\inferion\benchmarks\results\sprint02b-full-benchmark-$(Get-Date -Format 'yyyy-MM-ddTHH-mm-ss').log"
-Write-Host @"
+    # WDDM reports desktop applications as GPU clients. Reject known inference
+    # executables only; never terminate anything automatically.
+    $computeLines = @(& nvidia-smi --query-compute-apps=pid,process_name --format=csv,noheader,nounits 2>$null)
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host 'SAFETY ERROR: GPU process query failed.' -ForegroundColor Red
+        return $false
+    }
+    foreach ($line in $computeLines) {
+        if ($line -match '(?i)(?:^|[\\/,]\s*)(strata|llama-server|llama-cli|ollama|llama|python|pythonw|lms|lmstudio-backend|vllm|koboldcpp|text-generation-launcher)(?:\.exe)?\s*$') {
+            $errors += ("competing inference process detected: {0}" -f $line)
+        }
+    }
 
-================================================================================
-EXECUTION WORKFLOW
-================================================================================
+    foreach ($e in $errors) { Write-Host "SAFETY ERROR: $e" -ForegroundColor Red }
+    if ($errors.Count -gt 0) {
+        Write-Host ''
+        Write-Host 'Stop the inference backends yourself, then re-run. This script never stops a process.' -ForegroundColor Yellow
+        return $false
+    }
 
-PREREQUISITES:
-  1. Stop ALL inference backends (Cline, Strata, LM Studio, etc.)
-  2. Verify GPU idle: nvidia-smi shows no compute processes
-  3. Verify GPU memory free: nvidia-smi shows > 20 GiB free
-  4. Close GPU-intensive applications (games, video editors, etc.)
+    Write-Host '  WDDM desktop GPU clients are permitted.'
+    Write-Host '  Maintainer confirms all inference backends are stopped.'
+    return $true
+}
 
-EXECUTION ORDER:
-  1. Experiment A (control) - establish current baseline
-  2. Experiment B (smoke test) - verify full residency works
-  3. IF B SUCCEEDS: Experiment C (comparison) - measure improvement
-  4. IF C SHOWS GAIN: Experiment D (full benchmark) - representative data
+function Show-WddmSharedMemory {
+    # WDDM shared GPU memory is the paging indicator that matters for expert
+    # residency work. It is not covered by the free/total fields checked above,
+    # so it is surfaced separately and watched during the run.
+    try {
+        $lines = @(& nvidia-smi --query-gpu=index,memory.used,memory.free,utilization.gpu --format=csv,noheader,nounits 2>$null)
+        foreach ($line in $lines) { Write-Host ("  nvidia-smi: {0}" -f $line) }
+    } catch {
+        Write-Host '  nvidia-smi monitoring unavailable.'
+    }
+    Write-Host '  Watch for paging during the run:  nvidia-smi dmon -s mu -c 60'
+    Write-Host '  Sustained shared-memory growth means the driver is paging to host RAM.'
+}
 
-DECISION POINTS:
-  After B: If allocation fails or graph doesn't activate, STOP.
-          Full residency cannot be achieved safely.
-  
-  After C: If no improvement or degradation, STOP.
-          All-resident graph doesn't help this workload.
-  
-  After D: Collect results and compare against baseline.
+# ---------------------------------------------------------------------------
+# Experiment definitions
+# ---------------------------------------------------------------------------
+# Each entry is a SINGLE configuration. The script runs exactly one of them per
+# invocation; there is no automatic sequencing and no risky cascade.
 
-LOG ANALYSIS COMMANDS:
-  # Extract key metrics from any experiment log
-  python scripts\parse_engine_log.py <log-file> --expected-tokens <max-new>
-  
-  # Check for all-resident graph activation
-  Select-String -Path <log-file> -Pattern "zero-doorbell|all-resident"
-  
-  # Extract decode throughput
-  Select-String -Path <log-file> -Pattern "tok/s|tokens per second"
+function Get-ExperimentDefinition {
+    param([Parameter(Mandatory)][string]$Name)
 
-CONFIGURATION CLEANUP:
-  After each experiment, ensure environment is clean:
-    Remove-Item Env:STRATA_WDDM_VRAM_FLOOR -ErrorAction SilentlyContinue
-    Remove-Item Env:STRATA_VERIFY_DEVICE_HITS -ErrorAction SilentlyContinue
-    Remove-Item Env:STRATA_SM86_PERF -ErrorAction SilentlyContinue
+    $defs = @{
+        'A-Control' = @{
+            MaxContext = 16384; MaxNew = 1024; ExpertCache = 'auto'; VramReserveMib = 0
+            Purpose = 'Control at the 2026-12-09 A configuration (16384 context, automatic cache).'
+        }
+        'B1-Matching' = @{
+            MaxContext = 12288; MaxNew = 1024; ExpertCache = 'auto'; VramReserveMib = 0
+            Purpose = 'Matching B1 configuration (12288 context, automatic cache).'
+        }
+        'B2-Matching' = @{
+            MaxContext = 4096; MaxNew = 1024; ExpertCache = 'auto'; VramReserveMib = 0
+            Purpose = 'Matching B2 configuration - the best 2026-12-09 short run (244.07 tok/s).'
+        }
+        'Smoke' = @{
+            MaxContext = 4096; MaxNew = 128; ExpertCache = 'auto'; VramReserveMib = 0
+            Purpose = 'Short smoke test: confirms the configuration starts and completes.'
+        }
+        'ZeroDoorbell' = @{
+            MaxContext = 4096; MaxNew = 256; ExpertCache = '10240'; VramReserveMib = 0
+            Purpose = ('Forces the full 10240-slot expert cache to test whether the zero-doorbell ' +
+                'all-resident graph activates. Default memory safeguards are retained; read the ' +
+                'log for the actual slot count the engine accepted.')
+        }
+        'GraphControl' = @{
+            MaxContext = 4096; MaxNew = 1024; ExpertCache = 'auto'; VramReserveMib = 0
+            Purpose = 'Doorbell-graph arm of a matched A/B pair. Must use the same context as GraphResident.'
+        }
+        'GraphResident' = @{
+            MaxContext = 4096; MaxNew = 1024; ExpertCache = '10240'; VramReserveMib = 0
+            Purpose = 'All-resident arm of a matched A/B pair. Must use the same context as GraphControl.'
+        }
+        'LongCoding8192' = @{
+            MaxContext = 16384; MaxNew = 8192; ExpertCache = 'auto'; VramReserveMib = 0
+            Purpose = ('Representative 8192-token long-coding validation. Only after the short ' +
+                'tests pass. This is the workload the 246.52 tok/s baseline belongs to.')
+        }
+        'Custom' = @{
+            MaxContext = 0; MaxNew = 0; ExpertCache = 'auto'; VramReserveMib = 0
+            Purpose = 'Supplied entirely through -MaxContext/-MaxNew/-ExpertCache/-VramReserveMib.'
+        }
+    }
 
-================================================================================
-EXPECTED OUTCOMES
-================================================================================
+    if (-not $defs.ContainsKey($Name)) { throw "Unknown experiment: $Name" }
+    return $defs[$Name]
+}
 
-SCENARIO 1: Full residency fails (Experiment B fails)
-  - Most likely if VRAM deficit cannot be covered
-  - Result: Doorbell graph remains production baseline
-  - Next: Investigate other optimization candidates
+function Resolve-ExperimentSettings {
+    param(
+        [Parameter(Mandatory)][hashtable]$Definition,
+        [int]$MaxContext = 0,
+        [int]$MaxNew = 0,
+        [string]$ExpertCache = '',
+        [int]$VramReserveMib = 0
+    )
 
-SCENARIO 2: Full residency works, no improvement (Experiment C neutral)
-  - Graph activates but doesn't reduce latency
-  - Result: Doorbell overhead is negligible for this workload
-  - Next: Focus on other latency sources (MTP chain, verification)
+    # An explicit parameter wins; otherwise the experiment's own definition
+    # applies. The defaults here are empty on purpose so that a definition
+    # (for example ZeroDoorbell -> 10240) is never silently overridden by
+    # a generic 'auto'.
+    $ctx = if ($MaxContext -gt 0) { $MaxContext } else { $Definition.MaxContext }
+    $gen = if ($MaxNew -gt 0) { $MaxNew } else { $Definition.MaxNew }
+    $cache = if ($ExpertCache) { $ExpertCache } else { $Definition.ExpertCache }
+    $reserve = if ($VramReserveMib -gt 0) { $VramReserveMib } else { $Definition.VramReserveMib }
 
-SCENARIO 3: Full residency works, measurable improvement (Experiment C/D gain)
-  - Zero-doorbell graph reduces per-round latency
-  - Result: Production configuration change recommended
-  - Next: Validate at scale, prepare production rollout
+    return [pscustomobject][ordered]@{
+        MaxContext    = $ctx
+        MaxNew        = $gen
+        ExpertCache   = $cache
+        VramReserveMib = $reserve
+    }
+}
 
-MEMORY SHORTFALL ANALYSIS:
-  Current deficit: ~1.29 GiB
-  Available reduction options:
-    1. WDDM reserve: 1280 MiB -> 0 MiB (risky, may cause paging)
-    2. Context: 16384 -> 12288 tokens (saves ~200-400 MiB)
-    3. Post-cache: 192 MiB (minimal reduction possible)
-  
-  BEST CASE: WDDM reserve elimination covers deficit
-  FALLBACK: WDDM + context reduction combined
-  RISK: Paging would negate any optimization benefit
+function Build-StrataArguments {
+    param(
+        [Parameter(Mandatory)][object]$Paths,
+        [Parameter(Mandatory)][object]$Settings,
+        [Parameter(Mandatory)][string]$DeviceId
+    )
 
-================================================================================
-DELIVERABLE SUMMARY
-================================================================================
+    if (-not $Settings.MaxContext) { throw 'MaxContext must be greater than zero.' }
+    if (-not $Settings.MaxNew) { throw 'MaxNew must be greater than zero.' }
 
-This document provides:
-  [OK] Exact PowerShell commands for 4 controlled experiments
-  [OK] Monitoring commands for GPU and system safety
-  [OK] Explicit abort conditions
-  [OK] Log analysis commands
-  [OK] Configuration cleanup procedures
-  [OK] Decision points and expected outcomes
+    $args = New-Object System.Collections.Generic.List[string]
+    $args.Add('--pack');               $args.Add((Join-Path $Paths.ArtifactDir 'pack'))
+    $args.Add('--native');             $args.Add((Join-Path $Paths.ArtifactDir 'trunk40.gguf'))
+    $args.Add('--native-dense-gguf');  $args.Add((Join-Path $Paths.ArtifactDir 'trunk40.gguf'))
+    $args.Add('--expert-profile');     $args.Add((Join-Path $Paths.ArtifactDir 'profile.bin'))
+    $args.Add('--ple-gguf');           $args.Add($Paths.PleGguf)
+    $args.Add('--ple-io');             $args.Add('direct')
+    $args.Add('--expert-cache');       $args.Add([string]$Settings.ExpertCache)
+    $args.Add('--spec');               $args.Add('3')
+    $args.Add('--suffix-draft');       $args.Add('0')
+    $args.Add('--prefill');            $args.Add('256')
+    $args.Add('--tokens-file');        $args.Add($Paths.PromptIds)
+    $args.Add('--max-new');            $args.Add([string]$Settings.MaxNew)
+    $args.Add('--max-context');        $args.Add([string]$Settings.MaxContext)
+    $args.Add('--gpu');                $args.Add($DeviceId)
+    $args.Add('--greedy')
+    $args.Add('--stop-eos')
+    $args.Add('--mtp');                $args.Add($Paths.MtpDir)
+    $args.Add('--draft');              $args.Add('mtp')
 
-NOT PROVIDED:
-  [X] Automatic GPU execution (maintainer must run manually)
-  [X] New CUDA kernels (using existing production implementation)
-  [X] Code changes (configuration-only experiments)
+    # The reserve is only ever changed on explicit request. The engine's own
+    # help confirms --vram-reserve-mib N overrides the default policy; the
+    # STRATA_WDDM_VRAM_FLOOR environment variable does not lower it.
+    if ($Settings.VramReserveMib -gt 0) {
+        $args.Add('--vram-reserve-mib'); $args.Add([string]$Settings.VramReserveMib)
+    }
 
-NEXT STEPS FOR MAINTAINER:
-  1. Review memory budget analysis above
-  2. Stop all inference backends
-  3. Execute Experiment A to establish baseline
-  4. Execute Experiment B to test feasibility
-  5. Proceed to C/D only if B succeeds
-  6. Collect results and evaluate against acceptance criteria
+    return $args
+}
 
-================================================================================
-"@ -ForegroundColor Cyan
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
 
-Remove-Item Env:STRATA_WDDM_VRAM_FLOOR -ErrorAction SilentlyContinue
+$repoRoot = Get-RepoRoot
+$Paths = Resolve-ExperimentPaths -RepoRoot $repoRoot
+$Definition = Get-ExperimentDefinition -Name $Experiment
+$Settings = Resolve-ExperimentSettings -Definition $Definition `
+    -MaxContext $MaxContext -MaxNew $MaxNew -ExpertCache $ExpertCache -VramReserveMib $VramReserveMib
 
-COLLECT:
-  python scripts\parse_engine_log.py <log-file> --expected-tokens 8192
+Write-Host ''
+Write-Host '================================================================'
+Write-Host "INFERION EXPERT RESIDENCY HARNESS - $Experiment"
+Write-Host '================================================================'
+Write-Host "  Purpose:        $($Definition.Purpose)"
+Write-Host "  Context:        $($Settings.MaxContext)"
+Write-Host "  Generated:      $($Settings.MaxNew) tokens"
+Write-Host "  Expert cache:   $($Settings.ExpertCache)"
+if ($Settings.VramReserveMib -gt 0) {
+    Write-Host "  VRAM reserve:   $($Settings.VramReserveMib) MiB (explicit override)" -ForegroundColor Yellow
+} else {
+    Write-Host '  VRAM reserve:   engine default policy (not overridden)'
+}
+Write-Host ''
 
-================================================================================
-MONITORING AND SAFETY
-================================================================================
+# --- Path preflight (always, even for a dry run) ---
+Write-Host 'Preflight: paths'
+if (-not (Test-ExperimentPaths -Paths $Paths)) {
+    Write-Host ''
+    Write-Host 'Resolve the preflight errors above before running anything.' -ForegroundColor Yellow
+    exit 2
+}
+Write-Host "  Executable:     $($Paths.StrataExe)"
+Write-Host "  Artifact:       $($Paths.ArtifactDir)"
+Write-Host "  MTP artifact:   $($Paths.MtpDir)"
+Write-Host "  Prompt ids:     $($Paths.PromptIds)"
+Write-Host "  PLE shard:      $($Paths.PleGguf)"
+Write-Host "  Results dir:    $($Paths.ResultsDir)"
 
-GPU MONITORING (run in separate window during all experiments):
-  nvidia-smi dmon -s mu -c 60
+# --- Command construction ---
+$Arguments = Build-StrataArguments -Paths $Paths -Settings $Settings -DeviceId '0'
+$quoted = ($Arguments | ForEach-Object { if ($_ -match '\s') { '"{0}"' -f $_ } else { $_ } }) -join ' '
+$commandLine = '& "{0}" {1}' -f $Paths.StrataExe, $quoted
 
-WATCH FOR:
-  - memory.used: should approach 22-23 GiB for full residency
-  - memory.free: should not drop below 500 MiB
-  - Shared GPU memory: MUST stay near 0 (indicates paging)
-  - GPU temperature: should stay below 85C
-  - Power draw: normal for inference (200-350W)
+Write-Host ''
+Write-Host 'Resolved command:'
+Write-Host $commandLine
 
-ABORT CONDITIONS (stop experiment immediately):
-  [CRITICAL] CUDA out of memory allocation error
-  [CRITICAL] Shared GPU memory > 100 MiB sustained for 10+ seconds
-  [CRITICAL] Application crash, hang, or system instability
-  [WARNING] GPU temperature > 85C for more than 30 seconds
-  [WARNING] Throughput degradation > 20% below baseline
-  [WARNING] Any unexpected error messages
+if (-not $Execute) {
+    Write-Host ''
+    Write-Host 'DRY RUN - no GPU workload executed.' -ForegroundColor Cyan
+    Write-Host 'Re-run with -Execute to actually run this single experiment.'
+    exit 0
+}
 
-"@ -ForegroundColor Yellow
-    --expert-cache 10240 `
-    --ple-io direct `
-    --spec 3 `
-    --suffix-draft 0 `
-    --prefill 256 `
-    --tokens (Get-Content "D:\inferion\build-recovery\long-coding\prompt-ids.txt" -Raw).Trim() `
-    --max-new 1024 `
-    --max-context 12288 `
-    --gpu 0 `
-    --greedy `
-    --stop-eos `
-    --mtp "D:\inferion\build-recovery\model-cache\mtp-qwen4-35b-a3b-iq4_nl" `
-    --draft mtp `
-    *>&1 | Tee-Object -FilePath "D:\inferion\benchmarks\results\sprint02b-compare-resident-$(Get-Date -Format 'yyyy-MM-ddTHH-mm-ss').log"
+# --- Safety preflight (only before a real run) ---
+Write-Host ''
+Write-Host 'Preflight: host memory'
+if (-not (Test-HostHeadroom -MinimumGiB 24)) { exit 3 }
 
-Remove-Item Env:STRATA_WDDM_VRAM_FLOOR -ErrorAction SilentlyContinue
+Write-Host 'Preflight: GPU'
+if (-not (Test-GpuAvailable -DeviceId 0 -MinimumFreeMib 20480)) { exit 3 }
+Show-WddmSharedMemory
 
-COLLECT METRICS:
-  python scripts\parse_engine_log.py <log-file> --expected-tokens 1024
+if (-not (Test-Path -LiteralPath $Paths.ResultsDir)) {
+    New-Item -ItemType Directory -Path $Paths.ResultsDir -Force | Out-Null
+}
 
-COMPARE:
-  - Decode throughput (tok/s)
-  - MTP acceptance rate
-  - Tokens per round
-  - MTP latency (ms/round)
-  - Total execution time
+$stamp = Get-Date -Format 'yyyy-MM-ddTHH-mm-ss'
+$expLabel = if ($Label) { $Label } else { $Experiment -replace '[^A-Za-z0-9]+', '-' }
+$logPath = Join-Path $Paths.ResultsDir ("residency-{0}-{1}.log" -f $expLabel.ToLowerInvariant(), $stamp)
+$metaPath = Join-Path $Paths.ResultsDir ("residency-{0}-{1}.metadata.json" -f $expLabel.ToLowerInvariant(), $stamp)
 
-"@ -ForegroundColor Cyan
-    --prefill 256 `
-    --tokens (Get-Content "D:\inferion\build-recovery\long-coding\prompt-ids.txt" -Raw).Trim() `
-    --max-new 128 `
-    --max-context 16384 `
-    --gpu 0 `
-    --greedy `
-    --stop-eos `
-    --mtp "D:\inferion\build-recovery\model-cache\mtp-qwen4-35b-a3b-iq4_nl" `
-    --draft mtp `
-    *>&1 | Tee-Object -FilePath "D:\inferion\benchmarks\results\sprint02b-smoke-$(Get-Date -Format 'yyyy-MM-ddTHH-mm-ss').log"
+Write-Host ''
+Write-Host "Log: $logPath"
 
-# Clean up environment
-Remove-Item Env:STRATA_WDDM_VRAM_FLOOR -ErrorAction SilentlyContinue
+# --- Run with environment restoration and exit-code handling ---
+# No STRATA_* environment variable is set: the verified 2026-12-09 runs used the
+# production defaults, and overriding them changes the baseline conditions.
+$previousEnv = @{}
+foreach ($name in @('STRATA_WDDM_VRAM_FLOOR', 'STRATA_SM86_PERF', 'STRATA_VERIFY_DEVICE_HITS')) {
+    $previousEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+}
 
-VERIFY IN LOG (success criteria):
-  [OK] "expert cache 10240 slots" (not 9508)
-  [OK] "100% VRAM resident: zero-doorbell graph"
-  [OK] "all-resident graph selected"
-  [FAIL] Any CUDA allocation error
-  [FAIL] Shared GPU memory > 100 MiB sustained
+$exitCode = 1
+try {
+    & $Paths.StrataExe @Arguments 2>&1 | Tee-Object -FilePath $logPath
+    $exitCode = $LASTEXITCODE
+} catch {
+    Write-Host "ENGINE ERROR: $_" -ForegroundColor Red
+    $exitCode = 1
+} finally {
+    foreach ($name in $previousEnv.Keys) {
+        if ($previousEnv[$name]) {
+            [Environment]::SetEnvironmentVariable($name, $previousEnv[$name], 'Process')
+        } else {
+            [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+        }
+    }
+    Write-Host 'Environment variables restored.'
+}
 
-ABORT CONDITIONS:
-  - CUDA out of memory error
-  - Application crash or hang
-  - Sustained shared GPU memory increase (paging indicator)
-  - GPU temperature > 85C
+# --- Provenance record (AGENTS.md 5) ---
+$gitCommit = ''
+try { $gitCommit = (& git -C $repoRoot rev-parse --short HEAD 2>$null) } catch { $gitCommit = '' }
+$exeHash = ''
+try { $exeHash = (Get-FileHash -LiteralPath $Paths.StrataExe -Algorithm SHA256).Hash } catch { $exeHash = '' }
 
-"@ -ForegroundColor Yellow
+$meta = [ordered]@{
+    experiment              = $Experiment
+    configuration_label     = $expLabel
+    run_timestamp_local     = $stamp
+    max_context             = $Settings.MaxContext
+    max_new                 = $Settings.MaxNew
+    expert_cache            = $Settings.ExpertCache
+    vram_reserve_mib        = $Settings.VramReserveMib
+    vram_reserve_overridden = ($Settings.VramReserveMib -gt 0)
+    device_id               = 0
+    executable              = $Paths.StrataExe
+    executable_sha256       = $exeHash
+    repository_head         = $gitCommit
+    mtp_artifact            = $Paths.MtpDir
+    prompt_ids              = $Paths.PromptIds
+    log_file                = $logPath
+    command_line            = $commandLine
+    exit_code               = $exitCode
+}
+try {
+    $meta | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $metaPath -Encoding UTF8
+    Write-Host "Metadata: $metaPath"
+} catch {
+    Write-Host "Could not write metadata: $_" -ForegroundColor Yellow
+}
 
-MEMORY BUDGET ANALYSIS:
-  Total VRAM:                    24.0 GiB (RTX 3090)
-  Free at startup:               18.74 GiB
-  Expert arena total:            18.00 GiB (10240 slots)
-  Current cache (auto):          16.71 GiB (9508 slots)
-  Additional needed:             ~1.3 GiB for full residency
-  
-  WDDM Safety Reserve:           1280 MiB
-  Post-cache allocation:         192 MiB
-  MTP artifact:                  536 MiB
-  
-CONSTRAINT:
-  Engine auto-policy reduced cache 9842 -> 9508 slots for VRAM safety.
-  Full residency requires reducing safety margin or context size.
-
-================================================================================
-EXPERIMENT A: CONTROL (existing production configuration)
-================================================================================
-
-"@ -ForegroundColor Cyan
+Write-Host ''
+if ($exitCode -eq 0) {
+    Write-Host "Completed with exit code 0. Log: $logPath" -ForegroundColor Green
+    Write-Host 'Extract metrics with: python scripts\parse_engine_log.py "<log>"'
+} else {
+    Write-Host "FAILED with exit code $exitCode. Log: $logPath" -ForegroundColor Red
+}
+exit $exitCode

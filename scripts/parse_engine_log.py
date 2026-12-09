@@ -344,7 +344,7 @@ def validate_result(
         elif (
             result.generated_tokens == expected_tokens
             and result.finish_reason is None
-            and result.engine_generated_reported is not None
+            and result.engine_generated_reported is None
         ):
             # Server protocol: reached limit but no DONE line found.
             report.add(

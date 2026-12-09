@@ -65,6 +65,11 @@ logs/
 # Benchmark transient files (preserve selected results in docs/benchmarks/)
 benchmarks/results/*.log
 benchmarks/state.json
+benchmarks/results/*.metadata.json
+
+# Local scratch/generator helpers (never committed)
+build-recovery/_*.py
+build-recovery/strata-help*.txt
 
 # Machine-specific inference results (never commit)
 inference-results.json
