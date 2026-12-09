@@ -112,7 +112,7 @@ The CPU-side fixture validation already passes in CI-style builds:
 # In an isolated build directory (never overwrite the production build):
 .\build-phase5f\test_phase5f_fixtures.exe            # CPU-only, all fixtures
 .\build-phase5f\kernel_lab_diagnostic.exe            # GPU sentinel diagnostic (maintainer)
-.\build-recovery\strata-mmvq-vs26\validate_strata_mmvq.exe --device 0   # MMVQ parity (maintainer)
+.\build-recovery\mmvq-width-fix-v2\validate_strata_mmvq.exe --device 0   # MMVQ parity (maintainer)
 ```
 
 The sentinel diagnostic answers the IQ4_XS/NVFP4 zero-error anomaly: if output rows still hold
