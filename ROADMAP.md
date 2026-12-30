@@ -91,6 +91,43 @@
 
 ---
 
+## Phase 3.1 — Native MTP Width Sweep (Checkpoint, 2026-12-29)
+
+**Status:** Completed as a research checkpoint (branch
+`perf/production-mtp-tail-refresh`). This does not close Phase 6; the
+Ampere → Blackwell → heterogeneous sequence is unchanged.
+
+### Verified Results
+
+Updated native IQ4_NL MTP from the December 28 Unsloth Dynamic v3.5
+revision, 8192 generated tokens, context 16384, greedy, suffix drafting
+disabled, automatic expert cache:
+
+| Spec | Decode tok/s | Acceptance |
+|---:|---:|---:|
+| 2 | 227.06 | 0.963 |
+| 3 | 264.37 | 0.929 |
+| 4 | 285.67 | 0.880 |
+| 5 | 280.34 | 0.813 |
+| 6 | 296.50 | 0.787 |
+
+Spec 6 confirmations: 290.40 and 290.30 tok/s. Three-run mean: **292.40
+tok/s** (range 290.30–296.50). Short A/B probes showed the updated MTP
+raised draft acceptance (0.898 vs. 0.805) at unchanged short-run
+throughput (~195 tok/s). The 19.33% improvement over the historical
+248.48 tok/s record is **not** attributable to the MTP update alone
+(wider window, updated artifact, display move, and variance changed
+together).
+
+### Limitations
+- The 300 tok/s target remains unachieved.
+- Spec 7–8 are permitted by the production CLI cap (8) by static analysis
+  but remain **NOT TESTED** at runtime.
+- The short-run throughput discrepancy versus December 9 is unresolved.
+- Functional correctness NOT established; numerical parity NOT TESTED.
+
+---
+
 ## Phase 4 — Repository Consolidation (Current)
 
 **Status:** In Progress (branch `docs/repository-consolidation-phase4`)
@@ -128,13 +165,33 @@ development agent:
 
 ## Phase 5 — Upstream Research & CUDA Profiling
 
-**Status:** Planned
+**Status:** In Progress (branch `research/upstream-cuda-profiling`)
 
-### Objectives
-- Audit Strata PR #8149 and Qwengine implementations in detail
-- Identify actual production kernel call paths in the integrated runtime
-- Profile the runtime using Nsight Systems and Nsight Compute
-- Investigate critical path bottlenecks
+### Completed (CPU-only work)
+- Deep upstream subsystem comparison (`docs/research/UPSTREAM_SUBSYSTEM_COMPARISON.md`)
+- PR #8149 active-path matrix with switch attribution correction
+  (`docs/research/PR8149_ACTIVE_PATH_MATRIX.md`): the 19 runtime speed switches predate the
+  PR branch; PR #8149's own contributions are the IL MMVQ tables, DFlash2 geometry/wide-verify,
+  prompt-attention specialization and prefill fusions.
+- Qwengine integration candidate inventory (`docs/research/QWENENGINE_INTEGRATION_CANDIDATES.md`)
+- Wait-for-rings control-flow analysis (`docs/research/WAIT_FOR_RINGS_ANALYSIS.md`)
+- Profiling infrastructure (`scripts/profiling/`): tool detection, baseline profile, Nsight
+  Systems capture, targeted Nsight Compute, result extraction, ablation runner
+- SM86 ablation matrix (`benchmarks/ablation/sm86_ablation_matrix.json`, 22 experiments)
+- Phase 5F adversarial/model-relevant fixture validation
+  (`tests/quantization/test_phase5f_fixtures.cpp`, CPU-verified; found and documented an MSVC
+  misevaluation in a single-expression random term)
+- Functional coding benchmark suite with isolated evaluation
+  (`benchmarks/coding/`, `scripts/coding-benchmark/evaluate_generated.py`)
+- Ranked optimization backlog (`docs/research/OPTIMIZATION_BACKLOG.md`)
+- Heterogeneous GPU architecture comparison (`docs/research/HETEROGENEOUS_GPU_ARCHITECTURE.md`)
+- Maintainer execution guide (`docs/research/PHASE5_MAINTAINER_GUIDE.md`)
+
+### Pending (maintainer GPU execution)
+- Nsight Systems / Nsight Compute captures and wait-for-rings decomposition
+- Ablation matrix execution (tiers 1-2, group runs, full-stack control)
+- IQ4_XS/NVFP4 sentinel diagnostic and MMVQ parity validation
+- Coding benchmark baseline generation run
 
 ### Investigation Targets
 - Verify-window critical path, wait-for-rings latency
@@ -156,8 +213,11 @@ development agent:
 - Target **300 actual fresh tokens/s** on representative coding workloads using a single RTX 3090
 
 ### Baseline Configuration
-- **Reference:** K2 without suffix speculation (247.56 tok/s mean)
-- **Target:** 300 tok/s (+21.2% improvement required)
+- **Reference:** MTP spec 6, no suffix (2026-12-29 checkpoint: 296.50 tok/s
+  peak, 292.40 tok/s three-run mean; historical reference K2 without suffix:
+  247.56 tok/s mean)
+- **Target:** 300 tok/s (~1.2% above the current best, but the current best
+  combines confounded changes; controlled improvement is still required)
 
 ---
 
@@ -195,10 +255,10 @@ OpenAI-compatible API, streaming, tool calling, conversation state, prefix cachi
 
 ## Current Priority
 
-**Active Phase:** Phase 4 — Repository Consolidation
+**Active Phase:** Phase 5 — Upstream Research & CUDA Profiling (CPU work complete; GPU execution pending)
 
-**Next Technical Experiments (after Phase 4):**
-1. GPU diagnostic for zero-error anomaly in IQ4_XS/NVFP4 kernels
-2. Nsight Systems profiling of integrated Strata runtime
-3. Identify top-5 kernels by runtime contribution
-4. Evaluate PR #8149 optimizations present in current binary
+**Next Technical Experiments (maintainer, after stopping the development backend):**
+1. Nsight Systems baseline capture and wait-for-rings decomposition (Phase 5D/5E plan)
+2. SM86 ablation matrix tiers 1-2 and full-stack control (Phase 5B methodology)
+3. IQ4_XS/NVFP4 sentinel diagnostic and MMVQ parity validation (Phase 5F)
+4. Coding benchmark baseline generation run (functional correctness measurement)

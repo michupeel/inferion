@@ -1,0 +1,927 @@
+{
+ "schema_version": 1,
+ "suite_id": "native-mtp-v35-2026-12-29",
+ "generated_by": "CPU-only consolidation from raw local logs with scripts/parse_engine_log.py (2026-12-30 checkpoint)",
+ "note": "Sanitized machine-readable record of the 2026-12-29 native MTP checkpoint. Raw logs and per-run metadata stay local (gitignored). Every run is a single execution; long-sweep values are one run per spec width except spec 6, which has three runs. Throughput is measured fresh-token decode only.",
+ "workload": {
+  "name": "long-coding-8192 (513-token prompt, 8192 generated, context 16384)",
+  "prompt_ids_file_token_count": 514,
+  "engine_prefill_tokens": 513,
+  "prompt": "asyncio/SQLite task execution engine (build-recovery/long-coding/prompt.txt)",
+  "sampling": "greedy",
+  "eos_stopping": true,
+  "suffix_draft": 0,
+  "prefill_chunk": 256,
+  "warmup_procedure": "engine prefill GEMM warmup only (STRATA_PREFILL_WARM default on); no dedicated decode warmup",
+  "correctness_checks": "none - generated text was not executed or evaluated",
+  "short_probe": "B2-Matching: 1024 generated tokens, context 4096, same prompt, spec 3"
+ },
+ "environment": {
+  "device": "NVIDIA GeForce RTX 3090, 24 GiB, SM86 (Ampere)",
+  "device_id": 0,
+  "second_gpu_used": false,
+  "display_configuration": "Workstation display moved from the NVIDIA GPUs to the Ryzen integrated GPU; both NVIDIA cards report display_active Disabled (driver 621.24). The display change is NOT claimed as a cause of any measured difference.",
+  "os": "Windows 11 (WDDM)",
+  "driver_version": "621.24",
+  "cuda_toolkit": "13.0",
+  "compiler": "MSVC 19.50 (Visual Studio 2019 BuildTools)",
+  "production_executable": "build-recovery/qwen4-gguf-v19.50/strata-qwen4-gguf/strata.exe",
+  "strata_pin": "a653051aedbb93dd99473d8bbc6ad23461bb65f6",
+  "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+  "model": "Qwen4-35B-A3B UD-Q4_K_S",
+  "huggingface_revision": "e1bd2361e113c6445bcacb4f1f9c8b99e46a2dda",
+  "ple_source": "UD-Q4_K_S shard 2 of the v3.5 revision (used for every December 29 run)"
+ },
+ "common_configuration": {
+  "draft": "mtp",
+  "suffix_draft": 0,
+  "prefill": 256,
+  "sampling": "greedy",
+  "eos_stopping": true,
+  "ple_io": "direct",
+  "vram_reserve_override": null,
+  "expert_cache": "auto except the two short runs that requested 9666"
+ },
+ "runs": [
+  {
+   "id": "b2-mtp-old-headless",
+   "kind": "short_ab",
+   "run_timestamp_local": "2026-12-29T20-57-37",
+   "experiment": "B2-Matching",
+   "max_context": 4096,
+   "max_new": 1024,
+   "spec": 3,
+   "requested_expert_cache": "auto",
+   "actual_expert_slots": 10001,
+   "vram_reserve_mib": 0,
+   "vram_reserve_overridden": false,
+   "device_id": 0,
+   "target_artifact": "ba6f1406f56192a9a806",
+   "mtp_artifact": "build-recovery/model-cache/mtp-qwen4-35b-a3b-iq4_nl",
+   "ple_source": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "prompt_ids": "build-recovery/long-coding/prompt-ids.txt",
+   "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+   "repository_head_at_run": "e6cd1f9",
+   "exit_code": 0,
+   "measurements": {
+    "generated_tokens": 1024,
+    "decode_ms": 5251.8,
+    "decode_tok_s": 194.98,
+    "prefill_tokens": 513,
+    "prefill_ms": 608.4,
+    "prefill_tok_s": 843.26,
+    "ttft_ms": 721.9
+   },
+   "speculation": {
+    "rounds": 393,
+    "window": 3,
+    "drafts_accepted": 631,
+    "drafts_proposed": 784,
+    "acceptance_rate": 0.805,
+    "tokens_per_round": 2.61
+   },
+   "suffix_draft": {
+    "windows": 0,
+    "accepted": 0,
+    "proposed": 0
+   },
+   "mtp": {
+    "active": true,
+    "drafting_ms_per_round": 2.208,
+    "draft_rounds": 392,
+    "prompt_ms": 17.5,
+    "vram_mib": 508.0
+   },
+   "verify_window_ms_per_round": {
+    "wait_for_rings": 9.681,
+    "pool": 0.322,
+    "host": 0.027,
+    "commit": 0.04
+   },
+   "adaptive_tier": {
+    "swaps": 206
+   },
+   "vram": {
+    "free_gib_before_cache": 19.02,
+    "reserve_policy_mib": 1280
+   },
+   "termination": {
+    "finish_reason": null,
+    "output_token_count": 1024,
+    "first_eos_index": -1
+   },
+   "raw_log": "residency-b2-mtp-old-headless-2026-12-29T20-57-37.log",
+   "raw_metadata": "residency-b2-mtp-old-headless-2026-12-29T20-57-37.metadata.json"
+  },
+  {
+   "id": "b2-mtp-new-headless",
+   "kind": "short_ab",
+   "run_timestamp_local": "2026-12-29T20-59-02",
+   "experiment": "B2-Matching",
+   "max_context": 4096,
+   "max_new": 1024,
+   "spec": 3,
+   "requested_expert_cache": "auto",
+   "actual_expert_slots": 10001,
+   "vram_reserve_mib": 0,
+   "vram_reserve_overridden": false,
+   "device_id": 0,
+   "target_artifact": "ba6f1406f56192a9a806",
+   "mtp_artifact": "build-recovery/model-cache-v3.5/mtp-iq4_nl",
+   "ple_source": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "prompt_ids": "build-recovery/long-coding/prompt-ids.txt",
+   "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+   "repository_head_at_run": "e6cd1f9",
+   "exit_code": 0,
+   "measurements": {
+    "generated_tokens": 1024,
+    "decode_ms": 5250.7,
+    "decode_tok_s": 195.02,
+    "prefill_tokens": 513,
+    "prefill_ms": 598.0,
+    "prefill_tok_s": 857.85,
+    "ttft_ms": 707.4
+   },
+   "speculation": {
+    "rounds": 367,
+    "window": 3,
+    "drafts_accepted": 657,
+    "drafts_proposed": 732,
+    "acceptance_rate": 0.898,
+    "tokens_per_round": 2.79
+   },
+   "suffix_draft": {
+    "windows": 0,
+    "accepted": 0,
+    "proposed": 0
+   },
+   "mtp": {
+    "active": true,
+    "drafting_ms_per_round": 2.351,
+    "draft_rounds": 366,
+    "prompt_ms": 4.9,
+    "vram_mib": 508.0
+   },
+   "verify_window_ms_per_round": {
+    "wait_for_rings": 10.331,
+    "pool": 0.389,
+    "host": 0.02,
+    "commit": 0.045
+   },
+   "adaptive_tier": {
+    "swaps": 206
+   },
+   "vram": {
+    "free_gib_before_cache": 19.02,
+    "reserve_policy_mib": 1280
+   },
+   "termination": {
+    "finish_reason": null,
+    "output_token_count": 1024,
+    "first_eos_index": -1
+   },
+   "raw_log": "residency-b2-mtp-new-headless-2026-12-29T20-59-02.log",
+   "raw_metadata": "residency-b2-mtp-new-headless-2026-12-29T20-59-02.metadata.json"
+  },
+  {
+   "id": "b2-historical-cache",
+   "kind": "short_ab",
+   "run_timestamp_local": "2026-12-29T21-03-48",
+   "experiment": "B2-Matching",
+   "max_context": 4096,
+   "max_new": 1024,
+   "spec": 3,
+   "requested_expert_cache": "9666",
+   "actual_expert_slots": 9733,
+   "vram_reserve_mib": 0,
+   "vram_reserve_overridden": false,
+   "device_id": 0,
+   "target_artifact": "ba6f1406f56192a9a806",
+   "mtp_artifact": "build-recovery/model-cache/mtp-qwen4-35b-a3b-iq4_nl",
+   "ple_source": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "prompt_ids": "build-recovery/long-coding/prompt-ids.txt",
+   "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+   "repository_head_at_run": "e6cd1f9",
+   "exit_code": 0,
+   "measurements": {
+    "generated_tokens": 1024,
+    "decode_ms": 4999.9,
+    "decode_tok_s": 204.8,
+    "prefill_tokens": 513,
+    "prefill_ms": 564.4,
+    "prefill_tok_s": 908.86,
+    "ttft_ms": 661.5
+   },
+   "speculation": {
+    "rounds": 398,
+    "window": 3,
+    "drafts_accepted": 628,
+    "drafts_proposed": 794,
+    "acceptance_rate": 0.791,
+    "tokens_per_round": 2.58
+   },
+   "suffix_draft": {
+    "windows": 0,
+    "accepted": 0,
+    "proposed": 0
+   },
+   "mtp": {
+    "active": true,
+    "drafting_ms_per_round": 2.109,
+    "draft_rounds": 397,
+    "prompt_ms": 3.7,
+    "vram_mib": 508.0
+   },
+   "verify_window_ms_per_round": {
+    "wait_for_rings": 9.054,
+    "pool": 0.372,
+    "host": 0.022,
+    "commit": 0.021
+   },
+   "adaptive_tier": {
+    "swaps": 436
+   },
+   "vram": {
+    "free_gib_before_cache": null,
+    "reserve_policy_mib": null
+   },
+   "termination": {
+    "finish_reason": null,
+    "output_token_count": 1024,
+    "first_eos_index": -1
+   },
+   "raw_log": "residency-b2-historical-cache-2026-12-29T21-03-48.log",
+   "raw_metadata": "residency-b2-historical-cache-2026-12-29T21-03-48.metadata.json"
+  },
+  {
+   "id": "b2-original-artifact",
+   "kind": "short_ab",
+   "run_timestamp_local": "2026-12-29T21-10-54",
+   "experiment": "B2-Matching",
+   "max_context": 4096,
+   "max_new": 1024,
+   "spec": 3,
+   "requested_expert_cache": "9666",
+   "actual_expert_slots": 9733,
+   "vram_reserve_mib": 0,
+   "vram_reserve_overridden": false,
+   "device_id": 0,
+   "target_artifact": "b6655e2d1da0d11e250f",
+   "mtp_artifact": "build-recovery/model-cache/mtp-qwen4-35b-a3b-iq4_nl",
+   "ple_source": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "prompt_ids": "build-recovery/long-coding/prompt-ids.txt",
+   "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+   "repository_head_at_run": "e6cd1f9",
+   "exit_code": 0,
+   "measurements": {
+    "generated_tokens": 1024,
+    "decode_ms": 5054.3,
+    "decode_tok_s": 202.6,
+    "prefill_tokens": 513,
+    "prefill_ms": 550.6,
+    "prefill_tok_s": 931.67,
+    "ttft_ms": 649.2
+   },
+   "speculation": {
+    "rounds": 396,
+    "window": 3,
+    "drafts_accepted": 629,
+    "drafts_proposed": 790,
+    "acceptance_rate": 0.796,
+    "tokens_per_round": 2.59
+   },
+   "suffix_draft": {
+    "windows": 0,
+    "accepted": 0,
+    "proposed": 0
+   },
+   "mtp": {
+    "active": true,
+    "drafting_ms_per_round": 2.096,
+    "draft_rounds": 395,
+    "prompt_ms": 3.8,
+    "vram_mib": 508.0
+   },
+   "verify_window_ms_per_round": {
+    "wait_for_rings": 9.256,
+    "pool": 0.387,
+    "host": 0.022,
+    "commit": 0.024
+   },
+   "adaptive_tier": {
+    "swaps": 438
+   },
+   "vram": {
+    "free_gib_before_cache": null,
+    "reserve_policy_mib": null
+   },
+   "termination": {
+    "finish_reason": null,
+    "output_token_count": 1024,
+    "first_eos_index": -1
+   },
+   "raw_log": "residency-b2-original-artifact-2026-12-29T21-10-54.log",
+   "raw_metadata": "residency-b2-original-artifact-2026-12-29T21-10-54.metadata.json"
+  },
+  {
+   "id": "v35-long-coding-spec2",
+   "kind": "long_sweep",
+   "run_timestamp_local": "2026-12-29T21-22-12",
+   "experiment": "LongCoding8192",
+   "max_context": 16384,
+   "max_new": 8192,
+   "spec": 2,
+   "requested_expert_cache": "auto",
+   "actual_expert_slots": 9843,
+   "vram_reserve_mib": 0,
+   "vram_reserve_overridden": false,
+   "device_id": 0,
+   "target_artifact": "ba6f1406f56192a9a806",
+   "mtp_artifact": "build-recovery/model-cache-v3.5/mtp-iq4_nl",
+   "ple_source": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "prompt_ids": "build-recovery/long-coding/prompt-ids.txt",
+   "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+   "repository_head_at_run": "e6cd1f9",
+   "exit_code": 0,
+   "measurements": {
+    "generated_tokens": 8192,
+    "decode_ms": 36079.0,
+    "decode_tok_s": 227.06,
+    "prefill_tokens": 513,
+    "prefill_ms": 542.1,
+    "prefill_tok_s": 946.36,
+    "ttft_ms": 645.4
+   },
+   "speculation": {
+    "rounds": 4174,
+    "window": 2,
+    "drafts_accepted": 4018,
+    "drafts_proposed": 4173,
+    "acceptance_rate": 0.963,
+    "tokens_per_round": 1.96
+   },
+   "suffix_draft": {
+    "windows": 0,
+    "accepted": 0,
+    "proposed": 0
+   },
+   "mtp": {
+    "active": true,
+    "drafting_ms_per_round": 0.953,
+    "draft_rounds": 4173,
+    "prompt_ms": 3.8,
+    "vram_mib": 536.0
+   },
+   "verify_window_ms_per_round": {
+    "wait_for_rings": 6.819,
+    "pool": 0.152,
+    "host": 0.028,
+    "commit": 0.02
+   },
+   "adaptive_tier": {
+    "swaps": 572
+   },
+   "vram": {
+    "free_gib_before_cache": 18.74,
+    "reserve_policy_mib": 1280
+   },
+   "termination": {
+    "finish_reason": null,
+    "output_token_count": 8192,
+    "first_eos_index": -1
+   },
+   "raw_log": "residency-v35-long-coding-spec2-2026-12-29T21-22-12.log",
+   "raw_metadata": "residency-v35-long-coding-spec2-2026-12-29T21-22-12.metadata.json"
+  },
+  {
+   "id": "v35-long-coding-spec3",
+   "kind": "long_sweep",
+   "run_timestamp_local": "2026-12-29T21-23-48",
+   "experiment": "LongCoding8192",
+   "max_context": 16384,
+   "max_new": 8192,
+   "spec": 3,
+   "requested_expert_cache": "auto",
+   "actual_expert_slots": 9842,
+   "vram_reserve_mib": 0,
+   "vram_reserve_overridden": false,
+   "device_id": 0,
+   "target_artifact": "ba6f1406f56192a9a806",
+   "mtp_artifact": "build-recovery/model-cache-v3.5/mtp-iq4_nl",
+   "ple_source": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "prompt_ids": "build-recovery/long-coding/prompt-ids.txt",
+   "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+   "repository_head_at_run": "e6cd1f9",
+   "exit_code": 0,
+   "measurements": {
+    "generated_tokens": 8192,
+    "decode_ms": 30986.9,
+    "decode_tok_s": 264.37,
+    "prefill_tokens": 513,
+    "prefill_ms": 672.9,
+    "prefill_tok_s": 762.32,
+    "ttft_ms": 775.6
+   },
+   "speculation": {
+    "rounds": 2867,
+    "window": 3,
+    "drafts_accepted": 5327,
+    "drafts_proposed": 5732,
+    "acceptance_rate": 0.929,
+    "tokens_per_round": 2.86
+   },
+   "suffix_draft": {
+    "windows": 0,
+    "accepted": 0,
+    "proposed": 0
+   },
+   "mtp": {
+    "active": true,
+    "drafting_ms_per_round": 1.777,
+    "draft_rounds": 2866,
+    "prompt_ms": 4.2,
+    "vram_mib": 536.0
+   },
+   "verify_window_ms_per_round": {
+    "wait_for_rings": 7.955,
+    "pool": 0.215,
+    "host": 0.03,
+    "commit": 0.029
+   },
+   "adaptive_tier": {
+    "swaps": 589
+   },
+   "vram": {
+    "free_gib_before_cache": 18.74,
+    "reserve_policy_mib": 1280
+   },
+   "termination": {
+    "finish_reason": null,
+    "output_token_count": 8192,
+    "first_eos_index": -1
+   },
+   "raw_log": "residency-v35-long-coding-spec3-2026-12-29T21-23-48.log",
+   "raw_metadata": "residency-v35-long-coding-spec3-2026-12-29T21-23-48.metadata.json"
+  },
+  {
+   "id": "v35-long-coding-spec4",
+   "kind": "long_sweep",
+   "run_timestamp_local": "2026-12-29T21-25-18",
+   "experiment": "LongCoding8192",
+   "max_context": 16384,
+   "max_new": 8192,
+   "spec": 4,
+   "requested_expert_cache": "auto",
+   "actual_expert_slots": 9841,
+   "vram_reserve_mib": 0,
+   "vram_reserve_overridden": false,
+   "device_id": 0,
+   "target_artifact": "ba6f1406f56192a9a806",
+   "mtp_artifact": "build-recovery/model-cache-v3.5/mtp-iq4_nl",
+   "ple_source": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "prompt_ids": "build-recovery/long-coding/prompt-ids.txt",
+   "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+   "repository_head_at_run": "e6cd1f9",
+   "exit_code": 0,
+   "measurements": {
+    "generated_tokens": 8192,
+    "decode_ms": 28676.8,
+    "decode_tok_s": 285.67,
+    "prefill_tokens": 513,
+    "prefill_ms": 636.4,
+    "prefill_tok_s": 806.04,
+    "ttft_ms": 739.5
+   },
+   "speculation": {
+    "rounds": 2253,
+    "window": 4,
+    "drafts_accepted": 5942,
+    "drafts_proposed": 6756,
+    "acceptance_rate": 0.88,
+    "tokens_per_round": 3.64
+   },
+   "suffix_draft": {
+    "windows": 0,
+    "accepted": 0,
+    "proposed": 0
+   },
+   "mtp": {
+    "active": true,
+    "drafting_ms_per_round": 2.58,
+    "draft_rounds": 2252,
+    "prompt_ms": 3.8,
+    "vram_mib": 537.0
+   },
+   "verify_window_ms_per_round": {
+    "wait_for_rings": 8.988,
+    "pool": 0.26,
+    "host": 0.028,
+    "commit": 0.033
+   },
+   "adaptive_tier": {
+    "swaps": 634
+   },
+   "vram": {
+    "free_gib_before_cache": 18.74,
+    "reserve_policy_mib": 1280
+   },
+   "termination": {
+    "finish_reason": null,
+    "output_token_count": 8192,
+    "first_eos_index": -1
+   },
+   "raw_log": "residency-v35-long-coding-spec4-2026-12-29T21-25-18.log",
+   "raw_metadata": "residency-v35-long-coding-spec4-2026-12-29T21-25-18.metadata.json"
+  },
+  {
+   "id": "v35-long-coding-spec5",
+   "kind": "long_sweep",
+   "run_timestamp_local": "2026-12-29T21-26-46",
+   "experiment": "LongCoding8192",
+   "max_context": 16384,
+   "max_new": 8192,
+   "spec": 5,
+   "requested_expert_cache": "auto",
+   "actual_expert_slots": 9840,
+   "vram_reserve_mib": 0,
+   "vram_reserve_overridden": false,
+   "device_id": 0,
+   "target_artifact": "ba6f1406f56192a9a806",
+   "mtp_artifact": "build-recovery/model-cache-v3.5/mtp-iq4_nl",
+   "ple_source": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "prompt_ids": "build-recovery/long-coding/prompt-ids.txt",
+   "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+   "repository_head_at_run": "e6cd1f9",
+   "exit_code": 0,
+   "measurements": {
+    "generated_tokens": 8192,
+    "decode_ms": 29221.2,
+    "decode_tok_s": 280.34,
+    "prefill_tokens": 513,
+    "prefill_ms": 595.9,
+    "prefill_tok_s": 860.89,
+    "ttft_ms": 701.8
+   },
+   "speculation": {
+    "rounds": 1927,
+    "window": 5,
+    "drafts_accepted": 6266,
+    "drafts_proposed": 7704,
+    "acceptance_rate": 0.813,
+    "tokens_per_round": 4.25
+   },
+   "suffix_draft": {
+    "windows": 0,
+    "accepted": 0,
+    "proposed": 0
+   },
+   "mtp": {
+    "active": true,
+    "drafting_ms_per_round": 3.457,
+    "draft_rounds": 1926,
+    "prompt_ms": 3.6,
+    "vram_mib": 537.0
+   },
+   "verify_window_ms_per_round": {
+    "wait_for_rings": 10.347,
+    "pool": 0.335,
+    "host": 0.017,
+    "commit": 0.027
+   },
+   "adaptive_tier": {
+    "swaps": 679
+   },
+   "vram": {
+    "free_gib_before_cache": 18.74,
+    "reserve_policy_mib": 1280
+   },
+   "termination": {
+    "finish_reason": null,
+    "output_token_count": 8192,
+    "first_eos_index": -1
+   },
+   "raw_log": "residency-v35-long-coding-spec5-2026-12-29T21-26-46.log",
+   "raw_metadata": "residency-v35-long-coding-spec5-2026-12-29T21-26-46.metadata.json"
+  },
+  {
+   "id": "v35-long-coding-spec6",
+   "kind": "long_sweep",
+   "run_timestamp_local": "2026-12-29T21-28-16",
+   "experiment": "LongCoding8192",
+   "max_context": 16384,
+   "max_new": 8192,
+   "spec": 6,
+   "requested_expert_cache": "auto",
+   "actual_expert_slots": 9840,
+   "vram_reserve_mib": 0,
+   "vram_reserve_overridden": false,
+   "device_id": 0,
+   "target_artifact": "ba6f1406f56192a9a806",
+   "mtp_artifact": "build-recovery/model-cache-v3.5/mtp-iq4_nl",
+   "ple_source": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "prompt_ids": "build-recovery/long-coding/prompt-ids.txt",
+   "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+   "repository_head_at_run": "e6cd1f9",
+   "exit_code": 0,
+   "measurements": {
+    "generated_tokens": 8192,
+    "decode_ms": 27629.5,
+    "decode_tok_s": 296.5,
+    "prefill_tokens": 513,
+    "prefill_ms": 564.2,
+    "prefill_tok_s": 909.27,
+    "ttft_ms": 659.3
+   },
+   "speculation": {
+    "rounds": 1662,
+    "window": 6,
+    "drafts_accepted": 6534,
+    "drafts_proposed": 8305,
+    "acceptance_rate": 0.787,
+    "tokens_per_round": 4.93
+   },
+   "suffix_draft": {
+    "windows": 0,
+    "accepted": 0,
+    "proposed": 0
+   },
+   "mtp": {
+    "active": true,
+    "drafting_ms_per_round": 4.151,
+    "draft_rounds": 1661,
+    "prompt_ms": 4.1,
+    "vram_mib": 538.0
+   },
+   "verify_window_ms_per_round": {
+    "wait_for_rings": 11.052,
+    "pool": 0.353,
+    "host": 0.016,
+    "commit": 0.027
+   },
+   "adaptive_tier": {
+    "swaps": 721
+   },
+   "vram": {
+    "free_gib_before_cache": 18.74,
+    "reserve_policy_mib": 1280
+   },
+   "termination": {
+    "finish_reason": null,
+    "output_token_count": 8192,
+    "first_eos_index": -1
+   },
+   "raw_log": "residency-v35-long-coding-spec6-2026-12-29T21-28-16.log",
+   "raw_metadata": "residency-v35-long-coding-spec6-2026-12-29T21-28-16.metadata.json"
+  },
+  {
+   "id": "v35-confirm-spec6-r1",
+   "kind": "confirmation",
+   "run_timestamp_local": "2026-12-29T22-46-33",
+   "experiment": "LongCoding8192",
+   "max_context": 16384,
+   "max_new": 8192,
+   "spec": 6,
+   "requested_expert_cache": "auto",
+   "actual_expert_slots": 9840,
+   "vram_reserve_mib": 0,
+   "vram_reserve_overridden": false,
+   "device_id": 0,
+   "target_artifact": "ba6f1406f56192a9a806",
+   "mtp_artifact": "build-recovery/model-cache-v3.5/mtp-iq4_nl",
+   "ple_source": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "prompt_ids": "build-recovery/long-coding/prompt-ids.txt",
+   "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+   "repository_head_at_run": "e6cd1f9",
+   "exit_code": 0,
+   "measurements": {
+    "generated_tokens": 8192,
+    "decode_ms": 28209.5,
+    "decode_tok_s": 290.4,
+    "prefill_tokens": 513,
+    "prefill_ms": 594.6,
+    "prefill_tok_s": 862.73,
+    "ttft_ms": 694.9
+   },
+   "speculation": {
+    "rounds": 1664,
+    "window": 6,
+    "drafts_accepted": 6528,
+    "drafts_proposed": 8315,
+    "acceptance_rate": 0.785,
+    "tokens_per_round": 4.92
+   },
+   "suffix_draft": {
+    "windows": 0,
+    "accepted": 0,
+    "proposed": 0
+   },
+   "mtp": {
+    "active": true,
+    "drafting_ms_per_round": 4.181,
+    "draft_rounds": 1663,
+    "prompt_ms": 3.8,
+    "vram_mib": 538.0
+   },
+   "verify_window_ms_per_round": {
+    "wait_for_rings": 11.306,
+    "pool": 0.386,
+    "host": 0.014,
+    "commit": 0.026
+   },
+   "adaptive_tier": {
+    "swaps": 712
+   },
+   "vram": {
+    "free_gib_before_cache": 18.74,
+    "reserve_policy_mib": 1280
+   },
+   "termination": {
+    "finish_reason": null,
+    "output_token_count": 8192,
+    "first_eos_index": -1
+   },
+   "raw_log": "residency-v35-confirm-spec6-r1-2026-12-29T22-46-33.log",
+   "raw_metadata": "residency-v35-confirm-spec6-r1-2026-12-29T22-46-33.metadata.json"
+  },
+  {
+   "id": "v35-confirm-spec4-r2",
+   "kind": "confirmation",
+   "run_timestamp_local": "2026-12-29T22-48-01",
+   "experiment": "LongCoding8192",
+   "max_context": 16384,
+   "max_new": 8192,
+   "spec": 4,
+   "requested_expert_cache": "auto",
+   "actual_expert_slots": 9841,
+   "vram_reserve_mib": 0,
+   "vram_reserve_overridden": false,
+   "device_id": 0,
+   "target_artifact": "ba6f1406f56192a9a806",
+   "mtp_artifact": "build-recovery/model-cache-v3.5/mtp-iq4_nl",
+   "ple_source": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "prompt_ids": "build-recovery/long-coding/prompt-ids.txt",
+   "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+   "repository_head_at_run": "e6cd1f9",
+   "exit_code": 0,
+   "measurements": {
+    "generated_tokens": 8192,
+    "decode_ms": 29553.9,
+    "decode_tok_s": 277.19,
+    "prefill_tokens": 513,
+    "prefill_ms": 564.9,
+    "prefill_tok_s": 908.2,
+    "ttft_ms": 665.2
+   },
+   "speculation": {
+    "rounds": 2246,
+    "window": 4,
+    "drafts_accepted": 5947,
+    "drafts_proposed": 6735,
+    "acceptance_rate": 0.883,
+    "tokens_per_round": 3.65
+   },
+   "suffix_draft": {
+    "windows": 0,
+    "accepted": 0,
+    "proposed": 0
+   },
+   "mtp": {
+    "active": true,
+    "drafting_ms_per_round": 2.663,
+    "draft_rounds": 2245,
+    "prompt_ms": 4.0,
+    "vram_mib": 537.0
+   },
+   "verify_window_ms_per_round": {
+    "wait_for_rings": 9.292,
+    "pool": 0.276,
+    "host": 0.021,
+    "commit": 0.026
+   },
+   "adaptive_tier": {
+    "swaps": 659
+   },
+   "vram": {
+    "free_gib_before_cache": 18.74,
+    "reserve_policy_mib": 1280
+   },
+   "termination": {
+    "finish_reason": null,
+    "output_token_count": 8192,
+    "first_eos_index": -1
+   },
+   "raw_log": "residency-v35-confirm-spec4-r2-2026-12-29T22-48-01.log",
+   "raw_metadata": "residency-v35-confirm-spec4-r2-2026-12-29T22-48-01.metadata.json"
+  },
+  {
+   "id": "v35-confirm-spec6-r3",
+   "kind": "confirmation",
+   "run_timestamp_local": "2026-12-29T22-49-30",
+   "experiment": "LongCoding8192",
+   "max_context": 16384,
+   "max_new": 8192,
+   "spec": 6,
+   "requested_expert_cache": "auto",
+   "actual_expert_slots": 9840,
+   "vram_reserve_mib": 0,
+   "vram_reserve_overridden": false,
+   "device_id": 0,
+   "target_artifact": "ba6f1406f56192a9a806",
+   "mtp_artifact": "build-recovery/model-cache-v3.5/mtp-iq4_nl",
+   "ple_source": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+   "prompt_ids": "build-recovery/long-coding/prompt-ids.txt",
+   "executable_sha256": "BBC0F07878613DFDB57E1A4551EC097DDD9936D116F243AFB7D97A03231C8FD7",
+   "repository_head_at_run": "e6cd1f9",
+   "exit_code": 0,
+   "measurements": {
+    "generated_tokens": 8192,
+    "decode_ms": 28218.6,
+    "decode_tok_s": 290.3,
+    "prefill_tokens": 513,
+    "prefill_ms": 566.1,
+    "prefill_tok_s": 906.19,
+    "ttft_ms": 691.7
+   },
+   "speculation": {
+    "rounds": 1639,
+    "window": 6,
+    "drafts_accepted": 6555,
+    "drafts_proposed": 8190,
+    "acceptance_rate": 0.8,
+    "tokens_per_round": 5.0
+   },
+   "suffix_draft": {
+    "windows": 0,
+    "accepted": 0,
+    "proposed": 0
+   },
+   "mtp": {
+    "active": true,
+    "drafting_ms_per_round": 4.292,
+    "draft_rounds": 1638,
+    "prompt_ms": 3.8,
+    "vram_mib": 538.0
+   },
+   "verify_window_ms_per_round": {
+    "wait_for_rings": 11.42,
+    "pool": 0.386,
+    "host": 0.015,
+    "commit": 0.022
+   },
+   "adaptive_tier": {
+    "swaps": 695
+   },
+   "vram": {
+    "free_gib_before_cache": 18.74,
+    "reserve_policy_mib": 1280
+   },
+   "termination": {
+    "finish_reason": null,
+    "output_token_count": 8192,
+    "first_eos_index": -1
+   },
+   "raw_log": "residency-v35-confirm-spec6-r3-2026-12-29T22-49-30.log",
+   "raw_metadata": "residency-v35-confirm-spec6-r3-2026-12-29T22-49-30.metadata.json"
+  }
+ ],
+ "summary": {
+  "best_long_coding_decode_tok_s": 296.5,
+  "best_long_coding_configuration": "spec 6, updated native IQ4_NL MTP (v3.5), 8192 tokens, context 16384",
+  "spec6_three_run_mean_tok_s": 292.4,
+  "spec6_observed_range_tok_s": [
+   290.3,
+   296.5
+  ],
+  "spec6_runs": [
+   290.3,
+   290.4,
+   296.5
+  ],
+  "previous_historical_record_tok_s": 248.48,
+  "previous_historical_record_source": "MTP K2 + suffix, 8192 tokens (benchmarks/results/consolidated_runs.json)",
+  "record_improvement_pct": 19.33,
+  "record_improvement_attribution": "NOT ATTRIBUTED to the MTP update alone: the wider verification window, the updated MTP artifact, the display move, and run-to-run variance all changed together.",
+  "target_300_tok_s": "NOT ACHIEVED"
+ },
+ "correctness": {
+  "output_inspection": "CPU-only byte-level BPE detokenization of the saved token ids (pack tokenizer). Head and tail of the spec-6 long run and both short runs are coherent Python code on the requested task. This establishes coherence only, not functional correctness.",
+  "functional_correctness": "NOT ESTABLISHED - no generated program was executed or tested.",
+  "eos_observed": "No run emitted an EOS token (all length-capped).",
+  "greedy_parity": "NOT TESTED - old-MTP and new-MTP short runs produce different continuations despite the same target model, so draft acceptance does not by itself prove bit-exact greedy parity.",
+  "numerical_parity": "NOT TESTED"
+ },
+ "spec_7_8_analysis": {
+  "classification": "STATIC ANALYSIS ONLY - runtime behavior NOT TESTED",
+  "findings": [
+   "The production build used STRATA_WINDOW_MAX_T=auto, which resolves to 8 for CUDA (Strata/engine/CMakeLists.txt), so kWindowMaxT = kVerifyMaxT = 8 and kVerifyNarrowT = 8.",
+   "--spec is parsed with atoi and no range check at parse time (Strata/engine/src/program/generate.cpp).",
+   "With --suffix-draft 0 (this harness) the lookup defaults are off, so spec_cap = kVerifyNarrowT = 8 and --spec 7 or 8 pass the cap check while --spec 9 or higher exits with an error.",
+   "No fixed MTP draft-count cap below the window row limit was found in the MTP draft path; the window row limit is the binding constraint."
+  ],
+  "conclusion": "Spec 7 and 8 are legal for the production CLI by static analysis, but they are NOT TESTED at runtime. The harness deliberately restricts -Spec to 2..6 (the measured range) until a maintainer runs 7 and 8."
+ },
+ "open_questions": [
+  "Short-run throughput discrepancy: December 9 B2 reached 244.07 tok/s while the December 29 B2 runs reached 194.98-204.80 tok/s under similar configurations. Root cause UNRESOLVED; no cause is claimed.",
+  "Full expert residency (10240/10240 slots) and zero-doorbell graph performance remain NOT TESTED."
+ ]
+}

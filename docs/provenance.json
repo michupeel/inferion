@@ -185,5 +185,59 @@
   ],
   "independently_implemented_components": [],
   "quarantined_components": [],
-  "last_updated": "2026-12"
+  "models": [
+    {
+      "name": "Qwen4-35B-A3B UD-Q4_K_S",
+      "source_repository": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF",
+      "huggingface_revision": "e1bd2361e113c6445bcacb4f1f9c8b99e46a2dda",
+      "revision_verified": "2026-12-30 via Hugging Face API; shard sizes and header hashes verified against the local prepared manifests",
+      "quantization": "UD-Q4_K_S",
+      "license": "Apache-2.0",
+      "shards": [
+        {
+          "name": "Qwen4-35B-A3B-UD-Q4_K_S-00001-of-00002.gguf",
+          "bytes": 22655508576,
+          "header_sha256": "f92818d362ffc1a954089cbf852ef212b13d387d2f5cc2893962c7f992268317"
+        },
+        {
+          "name": "Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+          "bytes": 11520258240,
+          "header_sha256": "32f2c96b5a92756a497112459f901baf16d8f3d27729c412b6cbd9b8dfd114ad",
+          "role": "PLE source (--ple-gguf)"
+        }
+      ],
+      "revision_history": [
+        {
+          "prepared_artifact_id": "b6655e2d1da0d11e250f",
+          "prepared": "2026-12-07",
+          "note": "Historical artifact. The December 28 Unsloth Dynamic v3.5 update changed the repository revision; shard sizes and header hashes are identical between revisions."
+        },
+        {
+          "prepared_artifact_id": "ba6f1406f56192a9a806",
+          "prepared": "2026-12-29",
+          "note": "Verified byte-identical to b6655e2d1da0d11e250f for trunk40.gguf, profile.bin and all pack expert files; compat-bf16.json differs only in an embedded build path. Full-file SHA256 verified 2026-12-30."
+        }
+      ],
+      "mtp_artifact": {
+        "format": "IQ4_NL",
+        "dense_bin_bytes": 67713024,
+        "experts_bin_bytes": 452984832,
+        "tensor_count": 26,
+        "source_shard": "Qwen4-35B-A3B-UD-Q4_K_S-00001-of-00002.gguf",
+        "history": [
+          {
+            "prepared": "2026-12-08",
+            "note": "Historical artifact; dense.bin SHA256 a180fd62772ea909ecbd98fffa54da8f6e409828f766cfefbf5362119cdb968b, experts.bin SHA256 a9b3b7c597c3c0b617524890588ea1e01e18cbbda96314d295094f89c2a56d55."
+          },
+          {
+            "prepared": "2026-12-29",
+            "note": "Updated native IQ4_NL artifact from the v3.5 revision. dense.bin SHA256 48992cb3489fb0d6a38f031740411fc1a78c032ff8a5e31ace6ea1229173c247, experts.bin SHA256 35555b78024809eedfd0baaddb88f387c30519c8318e14da246c2b84d9481af5. Layout descriptors (dense.txt, experts.txt) are byte-identical to the historical artifact; only the binary payloads changed."
+          }
+        ]
+      },
+      "strata_pin": "a653051aedbb93dd99473d8bbc6ad23461bb65f6",
+      "notes": "The model weights and prepared artifacts are local-only and never committed (AGENTS.md 6). The PLE source full-file equivalence between revisions is NOT TESTED: only header hashes and byte sizes were compared, and the historical shard file is no longer on disk. All December 29 runs used the v3.5 shard 2 as the PLE source."
+    }
+  ],
+  "last_updated": "2026-12-30"
 }

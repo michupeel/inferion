@@ -1,0 +1,9 @@
+{
+  "id": "CB-01",
+  "category": "algorithm-implementation",
+  "expected_filename": "solution.py",
+  "symbol": "top_k_frequencies",
+  "max_new_tokens": 1024,
+  "difficulty": "easy",
+  "notes": "Deterministic ordering with lexicographic tie-break; no imports allowed."
+}

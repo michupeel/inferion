@@ -1,0 +1,9 @@
+{
+  "id": "CB-09",
+  "category": "dependency-resolution",
+  "expected_filename": "solution.py",
+  "symbol": "resolve_order",
+  "max_new_tokens": 1536,
+  "difficulty": "medium",
+  "notes": "Topological sort with deterministic lexicographic tie-break and cycle detection."
+}

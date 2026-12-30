@@ -1,0 +1,9 @@
+{
+  "id": "CB-11",
+  "category": "algorithm-implementation",
+  "expected_filename": "solution.py",
+  "symbol": "merge_intervals",
+  "max_new_tokens": 1024,
+  "difficulty": "easy",
+  "notes": "Inclusive-interval merging with touching-boundary combination."
+}

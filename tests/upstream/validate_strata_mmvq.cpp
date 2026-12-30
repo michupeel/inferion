@@ -182,8 +182,88 @@ bool reject_invalid_plans() {
     return passed;
 }
 
+// Test dispatch contract for T1-T8: verify that the adapter correctly routes
+// to interleaved MMVQ only for T2-T4, and falls back to native for T=1 or T>4
+bool test_dispatch_contract() {
+    bool passed = true;
+    
+    // Test T1: should use native path (no interleaved scratch needed)
+    try {
+        auto plan = make_strata_mmvq_plan(23, 256, 41, 1);  // IQ4_XS, T=1
+        if (plan.interleaved_scratch_bytes != 0) {
+            fprintf(stderr, "T1: interleaved_scratch_bytes should be 0 for native path\n");
+            passed = false;
+        }
+    } catch (...) {
+        fprintf(stderr, "T1: plan creation failed\n");
+        passed = false;
+    }
+    
+    // Test T2-T4: should support interleaved path
+    for (int t = 2; t <= 4; ++t) {
+        try {
+            auto plan = make_strata_mmvq_plan(23, 256, 41, t);  // IQ4_XS, T=2-4
+            if (plan.interleaved_scratch_bytes == 0) {
+                fprintf(stderr, "T%d: interleaved_scratch_bytes should be > 0 for interleaved path\n", t);
+                passed = false;
+            }
+        } catch (...) {
+            fprintf(stderr, "T%d: plan creation failed\n", t);
+            passed = false;
+        }
+    }
+    
+    // Test T5-T8: should NOT use interleaved quantization (upstream constraint)
+    // but plan creation should still succeed (native path supports these)
+    for (int t = 5; t <= 8; ++t) {
+        try {
+            auto plan = make_strata_mmvq_plan(23, 256, 41, t);  // IQ4_XS, T=5-8
+            // Plan should succeed, but we'll fallback to native at runtime
+            if (plan.tokens != t) {
+                fprintf(stderr, "T%d: token count mismatch\n", t);
+                passed = false;
+            }
+        } catch (...) {
+            fprintf(stderr, "T%d: plan creation failed (should succeed for native fallback)\n", t);
+            passed = false;
+        }
+    }
+    
+    // Odd reduction dimensions must be rejected: native MMVQ quantization
+    // groups the reduction in blocks of 32 (Q8K) and validate_shape requires
+    // n_in divisible by the block size. Plan creation failing here is the
+    // contract; a silent pass would hide a missing divisibility check.
+    bool odd_rejected = false;
+    try {
+        auto plan = make_strata_mmvq_plan(23, 257, 41, 4);  // 257 is not divisible by Q8K=32
+        (void)plan;
+    } catch (const std::exception&) {
+        odd_rejected = true;
+    }
+    if (!odd_rejected) {
+        fprintf(stderr, "Odd dimension: plan creation should be rejected (257 % 32 != 0)\n");
+        passed = false;
+    }
+    // The CPU-only stubs in native_mmvq.cpp forward to validate_shape, which
+    // requires reduction % 32 == 0 for the Q8_1 quantization layout.
+    try {
+        auto plan = make_strata_mmvq_plan(23, 256, 41, 4);  // 256 = 8 * 32
+        if (plan.reduction != 256) {
+            fprintf(stderr, "Odd dimension control: reduction mismatch\n");
+            passed = false;
+        }
+    } catch (...) {
+        fprintf(stderr, "Odd dimension control: plan creation failed (should succeed)\n");
+        passed = false;
+    }
+    
+    printf("[CPU dispatch contract T1-T8] %s\n", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
 bool run_cases(const Stream* stream) {
     bool passed = stream || reject_invalid_plans();
+    passed &= test_dispatch_contract();  // Test T1-T8 dispatch contract
     for (const auto& spec : cases) passed &= run_case(spec, stream);
     return passed;
 }

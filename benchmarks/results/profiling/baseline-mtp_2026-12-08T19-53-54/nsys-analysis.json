@@ -1,0 +1,589 @@
+{
+  "trace_file": "benchmarks\\results\\profiling\\baseline-mtp_2026-12-08T19-53-54\\nsys-trace.sqlite",
+  "kernel_summary": {
+    "top_kernels": [
+      {
+        "kernel_name": "q8_0_hoisted_rows_kernel",
+        "call_count": 17596,
+        "total_ms": 230.09,
+        "avg_ms": 0.013076,
+        "min_ms": 0.003264,
+        "max_ms": 1.543576
+      },
+      {
+        "kernel_name": "native_kernel",
+        "call_count": 218,
+        "total_ms": 167.78,
+        "avg_ms": 0.769616,
+        "min_ms": 0.02512,
+        "max_ms": 1.972375
+      },
+      {
+        "kernel_name": "native_gu_fused_kernel",
+        "call_count": 4114,
+        "total_ms": 137.61,
+        "avg_ms": 0.033448,
+        "min_ms": 0.014784,
+        "max_ms": 1.265786
+      },
+      {
+        "kernel_name": "native_mmvq_multi_kernel",
+        "call_count": 7184,
+        "total_ms": 108.9,
+        "avg_ms": 0.015158,
+        "min_ms": 0.00368,
+        "max_ms": 5.134024
+      },
+      {
+        "kernel_name": "native_q6_k_mmvq_kernel",
+        "call_count": 195,
+        "total_ms": 97.45,
+        "avg_ms": 0.49972,
+        "min_ms": 0.482365,
+        "max_ms": 2.108759
+      },
+      {
+        "kernel_name": "native_down_lds_kernel",
+        "call_count": 4114,
+        "total_ms": 85.98,
+        "avg_ms": 0.020898,
+        "min_ms": 0.009568,
+        "max_ms": 1.402809
+      },
+      {
+        "kernel_name": "gr_up_q8_tc_kernel",
+        "call_count": 7938,
+        "total_ms": 79.74,
+        "avg_ms": 0.010046,
+        "min_ms": 0.007744,
+        "max_ms": 0.46707
+      },
+      {
+        "kernel_name": "wait_flag_ge_kernel",
+        "call_count": 3920,
+        "total_ms": 63.16,
+        "avg_ms": 0.016112,
+        "min_ms": 0.002784,
+        "max_ms": 17.440527
+      },
+      {
+        "kernel_name": "gr_down_q8_fast_kernel",
+        "call_count": 7938,
+        "total_ms": 60.59,
+        "avg_ms": 0.007633,
+        "min_ms": 0.005504,
+        "max_ms": 0.652349
+      },
+      {
+        "kernel_name": "native_mmvq_il_kernel",
+        "call_count": 97,
+        "total_ms": 60.37,
+        "avg_ms": 0.622371,
+        "min_ms": 0.598333,
+        "max_ms": 1.271194
+      },
+      {
+        "kernel_name": "bf16_f32_mmvf_multi_kernel",
+        "call_count": 9894,
+        "total_ms": 45.6,
+        "avg_ms": 0.004609,
+        "min_ms": 0.00208,
+        "max_ms": 0.044384
+      },
+      {
+        "kernel_name": "gdn_step_norm_multi_kernel",
+        "call_count": 2940,
+        "total_ms": 27.73,
+        "avg_ms": 0.009431,
+        "min_ms": 0.006016,
+        "max_ms": 0.537277
+      },
+      {
+        "kernel_name": "attn_chunk_kernel_pre75",
+        "call_count": 1174,
+        "total_ms": 24.2,
+        "avg_ms": 0.020612,
+        "min_ms": 0.014496,
+        "max_ms": 0.349566
+      },
+      {
+        "kernel_name": "i8_kernel",
+        "call_count": 290,
+        "total_ms": 23.39,
+        "avg_ms": 0.080668,
+        "min_ms": 0.008608,
+        "max_ms": 1.661017
+      },
+      {
+        "kernel_name": "dequant_q8_0_kernel",
+        "call_count": 766,
+        "total_ms": 21.3,
+        "avg_ms": 0.027809,
+        "min_ms": 0.00352,
+        "max_ms": 1.624345
+      },
+      {
+        "kernel_name": "gr_write_norm_rs_kernel",
+        "call_count": 234,
+        "total_ms": 18.16,
+        "avg_ms": 0.077589,
+        "min_ms": 0.003648,
+        "max_ms": 0.138751
+      },
+      {
+        "kernel_name": "gdn_step_commit_layers_kernel",
+        "call_count": 97,
+        "total_ms": 14.92,
+        "avg_ms": 0.153777,
+        "min_ms": 0.149791,
+        "max_ms": 0.167327
+      },
+      {
+        "kernel_name": "doorbell_publish_res_kernel",
+        "call_count": 3920,
+        "total_ms": 14.78,
+        "avg_ms": 0.003771,
+        "min_ms": 0.003136,
+        "max_ms": 0.010656
+      },
+      {
+        "kernel_name": "native_small_mmvq_kernel",
+        "call_count": 1538,
+        "total_ms": 14.69,
+        "avg_ms": 0.009551,
+        "min_ms": 0.002784,
+        "max_ms": 1.674808
+      },
+      {
+        "kernel_name": "gdn_conv_l2_multi_kernel",
+        "call_count": 2940,
+        "total_ms": 14.49,
+        "avg_ms": 0.00493,
+        "min_ms": 0.00288,
+        "max_ms": 5.147976
+      },
+      {
+        "kernel_name": "gdn_ab_multi_kernel",
+        "call_count": 2940,
+        "total_ms": 14.0,
+        "avg_ms": 0.004761,
+        "min_ms": 0.00256,
+        "max_ms": 0.006336
+      },
+      {
+        "kernel_name": "route_topk_logits",
+        "call_count": 4114,
+        "total_ms": 12.85,
+        "avg_ms": 0.003123,
+        "min_ms": 0.00288,
+        "max_ms": 0.005504
+      },
+      {
+        "kernel_name": "copy_rows_from_mapped_kernel",
+        "call_count": 3920,
+        "total_ms": 12.43,
+        "avg_ms": 0.003172,
+        "min_ms": 0.001568,
+        "max_ms": 0.014464
+      },
+      {
+        "kernel_name": "ampere_s16816gemm_fp16_256x128_ldg8_stages_32x3_tn",
+        "call_count": 80,
+        "total_ms": 11.52,
+        "avg_ms": 0.144043,
+        "min_ms": 0.142399,
+        "max_ms": 0.152608
+      },
+      {
+        "kernel_name": "resident_hits_plan_kernel",
+        "call_count": 3920,
+        "total_ms": 11.19,
+        "avg_ms": 0.002856,
+        "min_ms": 0.002112,
+        "max_ms": 0.438942
+      },
+      {
+        "kernel_name": "native_swiglu_quantize_q8_1_kernel",
+        "call_count": 4114,
+        "total_ms": 10.41,
+        "avg_ms": 0.002529,
+        "min_ms": 0.001184,
+        "max_ms": 0.00656
+      },
+      {
+        "kernel_name": "native_quantize_q8_1_kernel",
+        "call_count": 6418,
+        "total_ms": 10.16,
+        "avg_ms": 0.001583,
+        "min_ms": 0.001152,
+        "max_ms": 0.373534
+      },
+      {
+        "kernel_name": "Kernel2",
+        "call_count": 795,
+        "total_ms": 9.16,
+        "avg_ms": 0.011526,
+        "min_ms": 0.003648,
+        "max_ms": 0.143168
+      },
+      {
+        "kernel_name": "gr_upmix_cuda_kernel",
+        "call_count": 160,
+        "total_ms": 9.14,
+        "avg_ms": 0.057139,
+        "min_ms": 0.044736,
+        "max_ms": 0.787228
+      },
+      {
+        "kernel_name": "norm_rope_kernel",
+        "call_count": 3240,
+        "total_ms": 8.95,
+        "avg_ms": 0.002763,
+        "min_ms": 0.001632,
+        "max_ms": 0.005792
+      },
+      {
+        "kernel_name": "prompt_attn_kernel",
+        "call_count": 30,
+        "total_ms": 8.36,
+        "avg_ms": 0.278725,
+        "min_ms": 0.133247,
+        "max_ms": 0.513885
+      },
+      {
+        "kernel_name": "gdn_rec_kh_kernel",
+        "call_count": 90,
+        "total_ms": 7.64,
+        "avg_ms": 0.084942,
+        "min_ms": 0.00544,
+        "max_ms": 0.138304
+      },
+      {
+        "kernel_name": "add_hits_kernel",
+        "call_count": 3920,
+        "total_ms": 7.63,
+        "avg_ms": 0.001946,
+        "min_ms": 0.001344,
+        "max_ms": 0.003392
+      },
+      {
+        "kernel_name": "sigmoid_scale_rows_vec4_kernel",
+        "call_count": 4114,
+        "total_ms": 7.52,
+        "avg_ms": 0.001827,
+        "min_ms": 0.001088,
+        "max_ms": 0.005536
+      },
+      {
+        "kernel_name": "kv_append_kernel",
+        "call_count": 3306,
+        "total_ms": 7.41,
+        "avg_ms": 0.002242,
+        "min_ms": 0.001312,
+        "max_ms": 0.004416
+      },
+      {
+        "kernel_name": "combine_k10_vec4",
+        "call_count": 4114,
+        "total_ms": 6.8,
+        "avg_ms": 0.001652,
+        "min_ms": 0.001471,
+        "max_ms": 0.001952
+      },
+      {
+        "kernel_name": "ampere_s16816gemm_fp16_128x64_ldg8_tn",
+        "call_count": 60,
+        "total_ms": 6.64,
+        "avg_ms": 0.110617,
+        "min_ms": 0.08032,
+        "max_ms": 0.123583
+      },
+      {
+        "kernel_name": "gr_dequant_q8_0_kernel",
+        "call_count": 480,
+        "total_ms": 6.41,
+        "avg_ms": 0.013356,
+        "min_ms": 0.01216,
+        "max_ms": 0.016576
+      },
+      {
+        "kernel_name": "gr_up_multi_kernel",
+        "call_count": 631,
+        "total_ms": 6.13,
+        "avg_ms": 0.009713,
+        "min_ms": 0.008192,
+        "max_ms": 0.023327
+      },
+      {
+        "kernel_name": "ampere_s16816gemm_fp16_128x64_ldg8_stages_64x4_tn",
+        "call_count": 84,
+        "total_ms": 5.85,
+        "avg_ms": 0.069643,
+        "min_ms": 0.038048,
+        "max_ms": 0.071519
+      },
+      {
+        "kernel_name": "gr_down_staged_kernel",
+        "call_count": 598,
+        "total_ms": 5.04,
+        "avg_ms": 0.008429,
+        "min_ms": 0.007264,
+        "max_ms": 0.025503
+      },
+      {
+        "kernel_name": "copy_from_mapped_kernel",
+        "call_count": 1370,
+        "total_ms": 4.3,
+        "avg_ms": 0.003138,
+        "min_ms": 0.001472,
+        "max_ms": 0.004128
+      },
+      {
+        "kernel_name": "append",
+        "call_count": 980,
+        "total_ms": 3.83,
+        "avg_ms": 0.003906,
+        "min_ms": 0.002592,
+        "max_ms": 0.005695
+      },
+      {
+        "kernel_name": "block_scores_rows_kernel",
+        "call_count": 980,
+        "total_ms": 3.81,
+        "avg_ms": 0.003891,
+        "min_ms": 0.002208,
+        "max_ms": 0.004544
+      },
+      {
+        "kernel_name": "ampere_s16816gemm_bf16_64x128_ldg8_stages_64x4_tn",
+        "call_count": 162,
+        "total_ms": 3.52,
+        "avg_ms": 0.021703,
+        "min_ms": 0.021152,
+        "max_ms": 0.022144
+      },
+      {
+        "kernel_name": "attn_merge_v2_kernel",
+        "call_count": 1174,
+        "total_ms": 2.82,
+        "avg_ms": 0.002406,
+        "min_ms": 0.002144,
+        "max_ms": 0.002624
+      },
+      {
+        "kernel_name": "block_topk_reg_kernel",
+        "call_count": 1010,
+        "total_ms": 2.28,
+        "avg_ms": 0.002258,
+        "min_ms": 0.00128,
+        "max_ms": 0.003616
+      },
+      {
+        "kernel_name": "weighted_rms_norm",
+        "call_count": 876,
+        "total_ms": 2.23,
+        "avg_ms": 0.00255,
+        "min_ms": 0.002208,
+        "max_ms": 0.003168
+      },
+      {
+        "kernel_name": "splitKreduce_kernel",
+        "call_count": 996,
+        "total_ms": 2.18,
+        "avg_ms": 0.002192,
+        "min_ms": 0.001408,
+        "max_ms": 0.011552
+      },
+      {
+        "kernel_name": "kernel",
+        "call_count": 547,
+        "total_ms": 2.15,
+        "avg_ms": 0.003932,
+        "min_ms": 0.001888,
+        "max_ms": 0.012832
+      }
+    ]
+  },
+  "wait_flag_ge_analysis": {
+    "found": true,
+    "total_calls": 3920,
+    "median_us": 3.744,
+    "mean_us": 16.112,
+    "max_us": 17440.527,
+    "min_us": 2.784,
+    "outlier_count": 413,
+    "outlier_threshold_us": 11.232,
+    "top_outliers": [
+      {
+        "duration_us": 17440.527,
+        "grid": "1x1x1",
+        "block": "1x1x1"
+      },
+      {
+        "duration_us": 2092.79,
+        "grid": "1x1x1",
+        "block": "1x1x1"
+      },
+      {
+        "duration_us": 1743.448,
+        "grid": "1x1x1",
+        "block": "1x1x1"
+      },
+      {
+        "duration_us": 875.932,
+        "grid": "1x1x1",
+        "block": "1x1x1"
+      },
+      {
+        "duration_us": 801.244,
+        "grid": "1x1x1",
+        "block": "1x1x1"
+      },
+      {
+        "duration_us": 719.132,
+        "grid": "1x1x1",
+        "block": "1x1x1"
+      },
+      {
+        "duration_us": 504.829,
+        "grid": "1x1x1",
+        "block": "1x1x1"
+      },
+      {
+        "duration_us": 466.75,
+        "grid": "1x1x1",
+        "block": "1x1x1"
+      },
+      {
+        "duration_us": 423.838,
+        "grid": "1x1x1",
+        "block": "1x1x1"
+      },
+      {
+        "duration_us": 415.647,
+        "grid": "1x1x1",
+        "block": "1x1x1"
+      }
+    ]
+  },
+  "doorbell_operations": {
+    "doorbell_operations": {
+      "wait_flag_ge_kernel": {
+        "call_count": 3920,
+        "total_ms": 63.16,
+        "avg_ms": 0.016112
+      },
+      "doorbell_publish_res_kernel": {
+        "call_count": 3920,
+        "total_ms": 14.78,
+        "avg_ms": 0.003771
+      },
+      "copy_rows_from_mapped_kernel": {
+        "call_count": 3920,
+        "total_ms": 12.43,
+        "avg_ms": 0.003172
+      },
+      "resident_hits_plan_kernel": {
+        "call_count": 3920,
+        "total_ms": 11.19,
+        "avg_ms": 0.002856
+      }
+    }
+  },
+  "cuda_graphs": {
+    "found": false,
+    "note": "CUPTI_ACTIVITY_KIND_GRAPH_LAUNCH table not available"
+  },
+  "timeline_gaps": {
+    "found": true,
+    "total_gaps_detected": 17,
+    "threshold_ms": 1.0,
+    "top_gaps": [
+      {
+        "gap_ms": 37243.974,
+        "after_kernel": 143,
+        "before_kernel": 132
+      },
+      {
+        "gap_ms": 62.321,
+        "after_kernel": 208,
+        "before_kernel": 321
+      },
+      {
+        "gap_ms": 54.429,
+        "after_kernel": 143,
+        "before_kernel": 150
+      },
+      {
+        "gap_ms": 18.674,
+        "after_kernel": 174,
+        "before_kernel": 174
+      },
+      {
+        "gap_ms": 15.844,
+        "after_kernel": 325,
+        "before_kernel": 401
+      },
+      {
+        "gap_ms": 14.248,
+        "after_kernel": 174,
+        "before_kernel": 154
+      },
+      {
+        "gap_ms": 12.686,
+        "after_kernel": 477,
+        "before_kernel": 401
+      },
+      {
+        "gap_ms": 8.992,
+        "after_kernel": 174,
+        "before_kernel": 226
+      },
+      {
+        "gap_ms": 6.137,
+        "after_kernel": 192,
+        "before_kernel": 194
+      },
+      {
+        "gap_ms": 1.724,
+        "after_kernel": 467,
+        "before_kernel": 469
+      },
+      {
+        "gap_ms": 1.53,
+        "after_kernel": 174,
+        "before_kernel": 154
+      },
+      {
+        "gap_ms": 1.403,
+        "after_kernel": 154,
+        "before_kernel": 190
+      },
+      {
+        "gap_ms": 1.234,
+        "after_kernel": 228,
+        "before_kernel": 230
+      },
+      {
+        "gap_ms": 1.181,
+        "after_kernel": 325,
+        "before_kernel": 321
+      },
+      {
+        "gap_ms": 1.128,
+        "after_kernel": 154,
+        "before_kernel": 230
+      },
+      {
+        "gap_ms": 1.118,
+        "after_kernel": 345,
+        "before_kernel": 321
+      },
+      {
+        "gap_ms": 1.044,
+        "after_kernel": 325,
+        "before_kernel": 321
+      }
+    ]
+  }
+}

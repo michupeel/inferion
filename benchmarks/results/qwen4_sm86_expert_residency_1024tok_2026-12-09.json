@@ -1,0 +1,354 @@
+{
+  "schema_version": 1,
+  "suite_id": "expert-residency-1024tok",
+  "generated_by": "manual consolidation (end-of-day checkpoint 2026-12-09)",
+  "note": "Compact structured record of four short expert-residency runs. Every value was transcribed from the four raw local logs listed in raw_log_evidence. Raw logs, generated token dumps and prompt/output token lists are intentionally NOT committed (AGENTS.md 6). Each run is a SINGLE execution with a differing generated token sequence; do not treat the spread between A/B1/B2/B3 as an optimization delta.",
+  "workload": {
+    "name": "short-coding-residency-probe",
+    "prompt_tokens": 513,
+    "generated_tokens": 1024,
+    "repetition_count": 1,
+    "warmup_procedure": "engine prefill GEMM library warmup only (STRATA_PREFILL_WARM default on); no dedicated decode warmup",
+    "correctness_checks": "none - generated text was not executed or evaluated",
+    "distinct_from": [
+      "long-coding 8192-token suite (see consolidated_runs.json)"
+    ]
+  },
+  "environment": {
+    "device": "RTX 3090 SM86",
+    "device_id": 0,
+    "vram_total_gib": 24.0,
+    "os": "Windows (WDDM)",
+    "production_executable": "build-recovery/qwen4-gguf-v19.50/strata-qwen4-gguf/strata.exe",
+    "model": "Qwen4-35B-A3B UD-Q4_K_S",
+    "artifact_dir": "build-recovery/model-cache/b6655e2d1da0d11e250f",
+    "mtp_artifact": "build-recovery/model-cache/mtp-qwen4-35b-a3b-iq4_nl (existing IQ4_NL artifact; not modified)",
+    "ple_gguf": "original second GGUF shard, supplied via --ple-gguf",
+    "repository_head_at_run_time": "UNRECORDED",
+    "strata_binary_sha256": "UNRECORDED",
+    "driver_version": "UNRECORDED",
+    "cuda_version": "UNRECORDED",
+    "compiler_build_flags": "UNRECORDED",
+    "unknown_field_reason": "These runs were executed manually by the maintainer without a run-metadata.json capture. AGENTS.md 5 requires them per published benchmark; the repaired harness records them for all future runs."
+  },
+  "common_configuration": {
+    "spec": 3,
+    "draft": "mtp (MTP K2)",
+    "suffix_draft": 0,
+    "prefill": 256,
+    "sampling": "greedy",
+    "eos_stopping": true,
+    "expert_cache": "auto",
+    "ple_io": "direct",
+    "vram_reserve_override": null
+  },
+  "runs": [
+    {
+      "id": "A",
+      "label": "control-16384",
+      "configuration_label": "auto-cache-control-max-context-16384",
+      "run_timestamp_local": "2026-12-09T22:23:37",
+      "max_context": 16384,
+      "requested_expert_cache": "auto",
+      "measurements": {
+        "generated_tokens": 1024,
+        "decode_ms": 4352.1,
+        "decode_tok_s": 235.29,
+        "prefill_tokens": 513,
+        "prefill_ms": 425.0,
+        "prefill_tok_s": 1207.06,
+        "ttft_ms": 513.7
+      },
+      "speculation": {
+        "rounds": 393,
+        "window": 3,
+        "drafts_accepted": 631,
+        "drafts_proposed": 784,
+        "acceptance_rate": 0.805,
+        "tokens_per_round": 2.61
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": "1.780",
+        "draft_rounds": 392,
+        "prompt_ms": 4.8,
+        "vram_mib": 536
+      },
+      "verify_window_ms_per_round": {
+        "wait_for_rings": 7.662,
+        "pool": 0.661,
+        "host": 0.034,
+        "commit": 0.032
+      },
+      "cpu_experts_per_round": {
+        "distinct_per_layer": 0.23,
+        "routed_per_layer": 0.26
+      },
+      "adaptive_tier": {
+        "swaps": 689,
+        "interval_rounds": 4,
+        "ms_per_round": 0.044
+      },
+      "expert_cache": {
+        "total_pairs": 10240,
+        "slots": 9443,
+        "cache_gib": "16.60",
+        "gib_free_before_cache": "18.74",
+        "engine_reduced_by_auto_policy": true,
+        "engine_autosize_slots_before_shrink": 9842,
+        "non_resident_pairs": 797
+      },
+      "vram": {
+        "reserve_policy_mib": 1280,
+        "reserve_policy_was_mib": 700,
+        "reserve_policy_source": "engine WDDM auto policy",
+        "actual_reserve_mib": 1280
+      },
+      "exit_code": 0,
+      "raw_log": "residency-A-control-2026-12-09T22-23-37.log"
+    },
+    {
+      "id": "B1",
+      "label": "context-12288",
+      "configuration_label": "auto-cache-max-context-12288",
+      "run_timestamp_local": "2026-12-09T22:25:51",
+      "max_context": 12288,
+      "requested_expert_cache": "auto",
+      "measurements": {
+        "generated_tokens": 1024,
+        "decode_ms": 4245.1,
+        "decode_tok_s": 241.22,
+        "prefill_tokens": 513,
+        "prefill_ms": 345.3,
+        "prefill_tok_s": "1485.50",
+        "ttft_ms": 434.2
+      },
+      "speculation": {
+        "rounds": 390,
+        "window": 3,
+        "drafts_accepted": 634,
+        "drafts_proposed": 778,
+        "acceptance_rate": 0.815,
+        "tokens_per_round": 2.63
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 1.685,
+        "draft_rounds": 389,
+        "prompt_ms": 4.1,
+        "vram_mib": 527
+      },
+      "verify_window_ms_per_round": {
+        "wait_for_rings": 7.713,
+        "pool": 0.575,
+        "host": 0.032,
+        "commit": 0.032
+      },
+      "cpu_experts_per_round": {
+        "distinct_per_layer": 0.22,
+        "routed_per_layer": 0.25
+      },
+      "adaptive_tier": {
+        "swaps": 667,
+        "interval_rounds": 4,
+        "ms_per_round": "0.040"
+      },
+      "expert_cache": {
+        "total_pairs": 10240,
+        "slots": 9483,
+        "cache_gib": 16.67,
+        "gib_free_before_cache": "18.84",
+        "engine_reduced_by_auto_policy": true,
+        "engine_autosize_slots_before_shrink": 9896,
+        "non_resident_pairs": 757
+      },
+      "vram": {
+        "reserve_policy_mib": 1280,
+        "reserve_policy_was_mib": 700,
+        "reserve_policy_source": "engine WDDM auto policy",
+        "actual_reserve_mib": 1280
+      },
+      "exit_code": 0,
+      "raw_log": "residency-B1-context12288-2026-12-09T22-25-51.log"
+    },
+    {
+      "id": "B2",
+      "label": "context-4096-best",
+      "configuration_label": "auto-cache-max-context-4096",
+      "run_timestamp_local": "2026-12-09T22:27:09",
+      "max_context": 4096,
+      "requested_expert_cache": "auto",
+      "measurements": {
+        "generated_tokens": 1024,
+        "decode_ms": 4195.5,
+        "decode_tok_s": 244.07,
+        "prefill_tokens": 513,
+        "prefill_ms": 376.1,
+        "prefill_tok_s": 1363.89,
+        "ttft_ms": 503.6
+      },
+      "speculation": {
+        "rounds": 393,
+        "window": 3,
+        "drafts_accepted": 631,
+        "drafts_proposed": 784,
+        "acceptance_rate": 0.805,
+        "tokens_per_round": 2.61
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 1.666,
+        "draft_rounds": 392,
+        "prompt_ms": 3.4,
+        "vram_mib": 508
+      },
+      "verify_window_ms_per_round": {
+        "wait_for_rings": 7.451,
+        "pool": 0.591,
+        "host": 0.055,
+        "commit": 0.028
+      },
+      "cpu_experts_per_round": {
+        "distinct_per_layer": 0.17,
+        "routed_per_layer": 0.19
+      },
+      "adaptive_tier": {
+        "swaps": 524,
+        "interval_rounds": 4,
+        "ms_per_round": 0.035
+      },
+      "expert_cache": {
+        "total_pairs": 10240,
+        "slots": 9666,
+        "cache_gib": 16.99,
+        "gib_free_before_cache": "19.02",
+        "engine_reduced_by_auto_policy": true,
+        "engine_autosize_slots_before_shrink": 10001,
+        "non_resident_pairs": 574
+      },
+      "vram": {
+        "reserve_policy_mib": 1280,
+        "reserve_policy_was_mib": 700,
+        "reserve_policy_source": "engine WDDM auto policy",
+        "actual_reserve_mib": 1280
+      },
+      "exit_code": 0,
+      "raw_log": "residency-B2-context4096-2026-12-09T22-27-09.log"
+    },
+    {
+      "id": "B3",
+      "label": "context-4096-floor-1024-no-effect",
+      "configuration_label": "auto-cache-max-context-4096-STRATA_WDDM_VRAM_FLOOR=1024",
+      "run_timestamp_local": "2026-12-09T22:31:42",
+      "max_context": 4096,
+      "requested_expert_cache": "auto",
+      "env_override_attempted": "STRATA_WDDM_VRAM_FLOOR=1024",
+      "measurements": {
+        "generated_tokens": 1024,
+        "decode_ms": 4196.0,
+        "decode_tok_s": 244.04,
+        "prefill_tokens": 513,
+        "prefill_ms": 358.6,
+        "prefill_tok_s": 1430.37,
+        "ttft_ms": 462.3
+      },
+      "speculation": {
+        "rounds": 399,
+        "window": 3,
+        "drafts_accepted": 626,
+        "drafts_proposed": 796,
+        "acceptance_rate": 0.786,
+        "tokens_per_round": 2.57
+      },
+      "mtp": {
+        "active": true,
+        "drafting_ms_per_round": 1.774,
+        "draft_rounds": 398,
+        "prompt_ms": 3.3,
+        "vram_mib": 508
+      },
+      "verify_window_ms_per_round": {
+        "wait_for_rings": 7.446,
+        "pool": "0.420",
+        "host": 0.038,
+        "commit": 0.039
+      },
+      "cpu_experts_per_round": {
+        "distinct_per_layer": 0.15,
+        "routed_per_layer": 0.17
+      },
+      "adaptive_tier": {
+        "swaps": 458,
+        "interval_rounds": 4,
+        "ms_per_round": 0.032
+      },
+      "expert_cache": {
+        "total_pairs": 10240,
+        "slots": 9663,
+        "cache_gib": 16.99,
+        "gib_free_before_cache": "19.02",
+        "engine_reduced_by_auto_policy": true,
+        "engine_autosize_slots_before_shrink": 10001,
+        "non_resident_pairs": 577
+      },
+      "vram": {
+        "reserve_policy_mib": 1280,
+        "reserve_policy_was_mib": 700,
+        "reserve_policy_source": "engine WDDM auto policy",
+        "actual_reserve_mib": 1280,
+        "override_effective": false
+      },
+      "exit_code": 0,
+      "raw_log": "residency-B3-context4096-reserve1024-2026-12-09T22-31-42.log"
+    }
+  ],
+  "observed": {
+    "best_short_run": {
+      "id": "B2",
+      "decode_tok_s": 244.07,
+      "expert_cache_slots": 9666,
+      "non_resident_pairs": 574
+    },
+    "full_residency_deficit": {
+      "classification": "ESTIMATED",
+      "remaining_pairs": 574,
+      "mib_per_pair": 1.8,
+      "additional_mib_approx": 1033,
+      "method": "574 non-resident pairs at 16.99 GiB / 9666 slots (~1.80 MiB per slot)",
+      "note": "Not measured directly. Full-residency VRAM feasibility remains NOT TESTED."
+    }
+  },
+  "corrections_applied": [
+    "STRATA_WDDM_VRAM_FLOOR=1024 did NOT reduce the actual VRAM reserve. B3 kept the 1280 MiB auto-policy reserve (engine line: 'keeping 1280 MiB VRAM reserve').",
+    "Non-resident expert-pair counts (797/757/574/577) are cache-occupancy figures, NOT CPU expert executions per round. The engine reports CPU expert load separately as 'CPU experts X distinct / Y routed per layer'.",
+    "Slots are not routing-weighted: 9666/10240 slots resident is not a cache hit rate.",
+    "Cache size varies with --max-context because the K/V/state allocation for the declared context is subtracted before slots are sized."
+  ],
+  "not_tested": [
+    "Full expert residency (10240/10240) with the default memory safeguards",
+    "Zero-doorbell all-resident CUDA graph performance",
+    "Graph A/B comparison (doorbell vs all-resident) at matched context",
+    "Any run with an explicitly reduced VRAM reserve (--vram-reserve-mib)",
+    "Shared-memory (WDDM paging) behaviour under near-full expert residency"
+  ],
+  "raw_log_evidence": {
+    "location": "benchmarks/results/ (local only; ignored by .gitignore, never committed)",
+    "files": [
+      "residency-A-control-2026-12-09T22-23-37.log",
+      "residency-B1-context12288-2026-12-09T22-25-51.log",
+      "residency-B2-context4096-2026-12-09T22-27-09.log",
+      "residency-B3-context4096-reserve1024-2026-12-09T22-31-42.log"
+    ],
+    "redaction_note": "Raw logs contain private filesystem paths and full prompt/output token lists; they must stay local."
+  },
+  "preserved_baselines": {
+    "long_coding_8192_mean_tok_s": 246.52,
+    "long_coding_8192_runs_tok_s": [
+      247.56,
+      246.89,
+      248.23
+    ],
+    "long_coding_8192_best_tok_s": 248.48,
+    "note": "The 8192-token long-coding baseline is a SEPARATE workload and is not replaced or superseded by the 1024-token residency probes above. See benchmarks/results/consolidated_runs.json (suite long-coding) and benchmarks/state.json (phase5_validation.baseline_mtp)."
+  }
+}

@@ -1,0 +1,17 @@
+Implement a Python function with the following exact signature and behavior.
+
+    class CycleError(Exception):
+        pass
+
+    def resolve_order(deps: dict[str, list[str]]) -> list[str]:
+
+`deps` maps a node name to the list of nodes it depends on (i.e. an edge from each dependency
+to the node). Return a list of all node names in a valid execution order where every node
+appears after all of its dependencies. Nodes with no dependencies may appear in any relative
+order, but the order must be deterministic: when several nodes are ready, choose the
+lexicographically smallest. If the dependency graph contains a cycle (including a self-loop),
+raise `CycleError`. Node names are strings; duplicates within a dependency list must be
+tolerated. Do not use any imports.
+
+Return only the complete code (exception class and function) in a single python code block.
+No explanation.
