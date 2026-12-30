@@ -32,8 +32,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   explicit experiment selection, dry-run mode, mandatory `--ple-gguf`, preflight path and
   RAM/commit/GPU safety checks, timestamped logs, environment restoration, no automatic
   GPU execution and no process termination.
+- Verified 2026-12-29 native MTP checkpoint record
+  (`benchmarks/results/qwen4_sm86_native_mtp_v35_2026-12-29.json`): short A/B probe
+  (old vs. updated MTP, historical cache) plus a spec 2–6 long-coding sweep with
+  three spec-6 confirmations. Best measured long-coding throughput 296.50 tok/s,
+  three-run mean 292.40 tok/s (range 290.30–296.50). Every run preserved individually.
+- CPU-only regression tests for the manual residency harness
+  (`tests/harness/test_sprint02b_harness.ps1`, 44 checks): native stderr handling,
+  Spec propagation 2–6, default Spec 3, metadata recording, dry-run safety, preflight
+  preservation. Runs against a stub engine; no GPU workload.
+- Provenance for the updated Qwen4 model revision
+  (`e1bd2361e113c6445bcacb4f1f9c8b99e46a2dda`, Unsloth Dynamic v3.5) and the updated
+  native IQ4_NL MTP artifact in `docs/provenance.json`; harness metadata now records
+  prepared artifact id and pin, shard header hashes, MTP source and format, PLE source,
+  prompt id hash/count, and the actual expert-slot count accepted by the engine.
 
 ### Changed
+- Manual residency harness: `-Spec` parameterizes the speculative verification
+  window (2–6, default 3) instead of a hardcoded 3; `-SkipGpuCheck` now explicitly
+  skips only the GPU idleness query (host memory and path preflights still run).
 - Updated `.gitignore` to exclude machine-specific inference results and build artifacts
 - Repository status updated from "Discovery phase" to active research with verified benchmarks
 - Corrected overstated research conclusions in `docs/research/`: cache occupancy is not a
@@ -46,18 +63,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts/parse_engine_log.py`: fixed an inverted condition in the `NO_TERMINATION_LINE`
   check that contradicted its own documented intent and failed its unit test.
 
+### Fixed
+- Manual residency harness: native engine stderr no longer aborts the run under
+  PowerShell 5.1 (error-action scoping around the native invocation); the engine
+  exit code is now always propagated and recorded.
+
 ### Verified Benchmark Results (Phase 3)
-- **Best long coding throughput:** 248.48 tok/s (MTP K2 + suffix, 8192 tokens)
+- **Best long coding throughput (2026-12-29):** 296.50 tok/s (MTP spec 6, no suffix,
+  updated native IQ4_NL MTP, 8192 tokens); three-run mean 292.40 tok/s
+  (range 290.30–296.50). Improvement over the historical record: ~19.33%, not
+  attributable to the MTP update alone.
+- **Historical record:** 248.48 tok/s (MTP K2 + suffix, 8192 tokens)
 - **Mean K2 without suffix:** 247.56 tok/s
 - **Improvement over baseline:** ~35.94% (from 182.78 tok/s no-MTP baseline)
-- **Status:** COHERENT_LONG_CODE_GENERATION_PASS
+- **Status:** COHERENT_LONG_CODE_GENERATION_PASS (coherence inspected CPU-only;
+  functional correctness still not established)
 
 ### Notes
 - This project is in the **Research / Experimental phase**
 - All performance results reflect the integrated upstream Strata engine, not original Inferion CUDA kernels
-- The 300 tok/s target remains unachieved on representative workloads
+- The 300 tok/s target remains unachieved on representative workloads (current
+  best 296.50 tok/s, three-run mean 292.40 tok/s)
 - Functional correctness of generated code has NOT been established
 - Full expert residency and zero-doorbell graph performance remain **NOT TESTED**
+- Spec 7–8 are permitted by the production CLI cap (8) by static analysis but
+  remain **NOT TESTED** at runtime
 - The 8192-token long-coding baseline is a separate workload from the 1024-token
   residency probes and is not superseded by them
 - See [ROADMAP.md](ROADMAP.md) for detailed phase status and next steps

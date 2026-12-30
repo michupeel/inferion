@@ -98,8 +98,8 @@ hardware. Evidence classification follows project governance rules.
 | Model loading (Qwen4-35B-A3B GGUF) | VERIFIED | Successful inference runs |
 | Token generation with EOS handling | VERIFIED | Coherent output observed |
 | Baseline decode throughput | VERIFIED | 150.33 tok/s measured |
-| MTP speculative decoding (K1–K2) | VERIFIED | Draft acceptance confirmed |
-| Long coding benchmark (8192 tokens) | VERIFIED | 248.48 tok/s peak measured |
+| MTP speculative decoding (spec 2–6) | VERIFIED | Draft acceptance confirmed (2026-12-29 sweep) |
+| Long coding benchmark (8192 tokens) | VERIFIED | 296.50 tok/s peak measured (2026-12-29, spec 6) |
 | Prefill throughput | VERIFIED | 658.49 tok/s measured |
 | Functional correctness of output | **NOT ESTABLISHED** | No controlled quality study |
 | Numerical parity (greedy bit-exact) | NOT TESTED | Planned for Phase 5 |
@@ -248,15 +248,24 @@ engine. See [benchmarks/README.md](benchmarks/README.md) for full methodology.
 | Configuration | Decode tok/s | Drafts Accepted/Proposed | Source |
 |---------------|-------------:|-------------------------:|--------|
 | No MTP, suffix enabled (baseline) | 182.78 | 2511 / 5108 | Upstream Strata engine |
-| **MTP K2 + suffix** | **248.48** | 5127 / 6201 | Upstream Strata engine |
+| **MTP K2 + suffix** (historical record) | **248.48** | 5127 / 6201 | Upstream Strata engine |
 | MTP K2, no suffix (mean) | 247.56 | — | Upstream Strata engine |
+| MTP spec 6, no suffix (2026-12-29, v3.5 MTP) | **296.50** | 6534 / 8305 | Upstream Strata engine |
+| MTP spec 6, no suffix (three-run mean, 2026-12-29) | 292.40 | — | Upstream Strata engine |
 
 ### Key Observations
 
-- Best measured throughput: **248.48 tok/s** (MTP K2 + suffix, long coding)
-- Improvement over baseline: **+35.94%** (from 182.78 tok/s)
+- Best measured throughput: **296.50 tok/s** (MTP spec 6, no suffix,
+  updated native IQ4_NL MTP, 2026-12-29); three-run mean **292.40 tok/s**
+  (range 290.30–296.50). Full sweep and provenance:
+  `benchmarks/results/qwen4_sm86_native_mtp_v35_2026-12-29.json`
+- Improvement over the historical 248.48 tok/s record: **+19.33%**, but not
+  attributable to the MTP update alone — the wider verification window, the
+  updated MTP artifact, and the workstation display move all changed
+  together
 - Prefill throughput: 658.49 tok/s (84 tokens in 127.6 ms)
-- K2 is currently the strongest measured draft configuration
+- Wider windows (spec 4–6) are currently the strongest measured draft
+  configuration; spec 3 remains the harness default
 
 ### Important Distinctions
 
@@ -269,8 +278,10 @@ engine. See [benchmarks/README.md](benchmarks/README.md) for full methodology.
 ### Target Not Yet Achieved
 
 The project's stated target of **300 fresh tokens/s** on representative
-coding workloads remains unachieved. The gap from 248.48 tok/s requires
-~21% improvement through profiling-guided optimization (Phase 6).
+coding workloads remains unachieved. The gap from the current best of
+296.50 tok/s is ~1.2%, but that measurement combines several confounded
+changes (see Key Observations); closing the gap through controlled,
+profiling-guided optimization remains Phase 6 work.
 
 ---
 
@@ -466,7 +477,8 @@ The full project roadmap is maintained in [ROADMAP.md](ROADMAP.md).
 4. Evaluation of PR #8149 optimizations present in current binary
 
 **Performance target:** 300 fresh tokens/s on representative coding workloads
-(Phase 6). Current best: 248.48 tok/s. Gap: ~21%.
+(Phase 6). Current best: 296.50 tok/s (2026-12-29, spec 6; three-run mean
+292.40 tok/s). Gap: ~1.2%.
 
 ---
 

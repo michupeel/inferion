@@ -91,6 +91,43 @@
 
 ---
 
+## Phase 3.1 — Native MTP Width Sweep (Checkpoint, 2026-12-29)
+
+**Status:** Completed as a research checkpoint (branch
+`perf/production-mtp-tail-refresh`). This does not close Phase 6; the
+Ampere → Blackwell → heterogeneous sequence is unchanged.
+
+### Verified Results
+
+Updated native IQ4_NL MTP from the December 28 Unsloth Dynamic v3.5
+revision, 8192 generated tokens, context 16384, greedy, suffix drafting
+disabled, automatic expert cache:
+
+| Spec | Decode tok/s | Acceptance |
+|---:|---:|---:|
+| 2 | 227.06 | 0.963 |
+| 3 | 264.37 | 0.929 |
+| 4 | 285.67 | 0.880 |
+| 5 | 280.34 | 0.813 |
+| 6 | 296.50 | 0.787 |
+
+Spec 6 confirmations: 290.40 and 290.30 tok/s. Three-run mean: **292.40
+tok/s** (range 290.30–296.50). Short A/B probes showed the updated MTP
+raised draft acceptance (0.898 vs. 0.805) at unchanged short-run
+throughput (~195 tok/s). The 19.33% improvement over the historical
+248.48 tok/s record is **not** attributable to the MTP update alone
+(wider window, updated artifact, display move, and variance changed
+together).
+
+### Limitations
+- The 300 tok/s target remains unachieved.
+- Spec 7–8 are permitted by the production CLI cap (8) by static analysis
+  but remain **NOT TESTED** at runtime.
+- The short-run throughput discrepancy versus December 9 is unresolved.
+- Functional correctness NOT established; numerical parity NOT TESTED.
+
+---
+
 ## Phase 4 — Repository Consolidation (Current)
 
 **Status:** In Progress (branch `docs/repository-consolidation-phase4`)
@@ -176,8 +213,11 @@ development agent:
 - Target **300 actual fresh tokens/s** on representative coding workloads using a single RTX 3090
 
 ### Baseline Configuration
-- **Reference:** K2 without suffix speculation (247.56 tok/s mean)
-- **Target:** 300 tok/s (+21.2% improvement required)
+- **Reference:** MTP spec 6, no suffix (2026-12-29 checkpoint: 296.50 tok/s
+  peak, 292.40 tok/s three-run mean; historical reference K2 without suffix:
+  247.56 tok/s mean)
+- **Target:** 300 tok/s (~1.2% above the current best, but the current best
+  combines confounded changes; controlled improvement is still required)
 
 ---
 
