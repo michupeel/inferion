@@ -27,6 +27,15 @@ Correctness notes carried over from the 2026-12-09 verified runs:
 One of: A-Control, B2-Matching, B1-Matching, Smoke, ZeroDoorbell, GraphControl, GraphResident,
 LongCoding8192, Custom. Selects a single named configuration; no automatic sequencing.
 
+.PARAMETER Spec
+Speculative verification window passed as --spec. Restricted to 2..6, the widths with
+measured evidence on the SM86 production build (2026-12-29 sweep). Default 3.
+
+.PARAMETER SkipGpuCheck
+Skips only the nvidia-smi GPU idleness/free-memory query before an -Execute run. Path
+preflight and host memory headroom still run. Never skips safety checks silently: the
+skip is printed and the maintainer must have verified the GPU state by hand.
+
 .EXAMPLE
 .\scripts\experiments\sprint02b-manual-tests.ps1 -Experiment B2-Matching
 Dry run: prints the resolved command, validates paths, executes no GPU workload.
@@ -54,6 +63,8 @@ param(
     [switch]$Execute,
     [switch]$SkipGpuCheck,
     [string]$ResultsDir = '',
+    [ValidateRange(2,6)]
+    [int]$Spec = 3,
     [string]$Label = ''
 )
 
@@ -296,7 +307,9 @@ function Resolve-ExperimentSettings {
         [int]$MaxContext = 0,
         [int]$MaxNew = 0,
         [string]$ExpertCache = '',
-        [int]$VramReserveMib = 0
+        [int]$VramReserveMib = 0,
+        [ValidateRange(2, 6)]
+        [int]$Spec = 3
     )
 
     # An explicit parameter wins; otherwise the experiment's own definition
@@ -312,6 +325,7 @@ function Resolve-ExperimentSettings {
         MaxContext    = $ctx
         MaxNew        = $gen
         ExpertCache   = $cache
+        Spec          = $Spec
         VramReserveMib = $reserve
     }
 }
@@ -334,7 +348,7 @@ function Build-StrataArguments {
     $args.Add('--ple-gguf');           $args.Add($Paths.PleGguf)
     $args.Add('--ple-io');             $args.Add('direct')
     $args.Add('--expert-cache');       $args.Add([string]$Settings.ExpertCache)
-    $args.Add('--spec');               $args.Add('3')
+    $args.Add('--spec');               $args.Add([string]$Settings.Spec)
     $args.Add('--suffix-draft');       $args.Add('0')
     $args.Add('--prefill');            $args.Add('256')
     $args.Add('--tokens-file');        $args.Add($Paths.PromptIds)
@@ -364,7 +378,7 @@ $repoRoot = Get-RepoRoot
 $Paths = Resolve-ExperimentPaths -RepoRoot $repoRoot
 $Definition = Get-ExperimentDefinition -Name $Experiment
 $Settings = Resolve-ExperimentSettings -Definition $Definition `
-    -MaxContext $MaxContext -MaxNew $MaxNew -ExpertCache $ExpertCache -VramReserveMib $VramReserveMib
+    -MaxContext $MaxContext -MaxNew $MaxNew -ExpertCache $ExpertCache -VramReserveMib $VramReserveMib -Spec $Spec
 
 Write-Host ''
 Write-Host '================================================================'
@@ -416,9 +430,16 @@ Write-Host ''
 Write-Host 'Preflight: host memory'
 if (-not (Test-HostHeadroom -MinimumGiB 24)) { exit 3 }
 
-Write-Host 'Preflight: GPU'
-if (-not (Test-GpuAvailable -DeviceId 0 -MinimumFreeMib 20480)) { exit 3 }
-Show-WddmSharedMemory
+if ($SkipGpuCheck) {
+    # Explicit maintainer opt-out of the GPU idleness query only. Path preflight and
+    # host memory headroom still ran above; this switch never skips them and never
+    # terminates a process. Use it only when the GPU state was verified by hand.
+    Write-Host 'Preflight: GPU check SKIPPED by explicit maintainer request (-SkipGpuCheck).' -ForegroundColor Yellow
+} else {
+    Write-Host 'Preflight: GPU'
+    if (-not (Test-GpuAvailable -DeviceId 0 -MinimumFreeMib 20480)) { exit 3 }
+    Show-WddmSharedMemory
+}
 
 if (-not (Test-Path -LiteralPath $Paths.ResultsDir)) {
     New-Item -ItemType Directory -Path $Paths.ResultsDir -Force | Out-Null
@@ -476,6 +497,7 @@ $meta = [ordered]@{
     run_timestamp_local     = $stamp
     max_context             = $Settings.MaxContext
     max_new                 = $Settings.MaxNew
+    spec                    = $Settings.Spec
     expert_cache            = $Settings.ExpertCache
     vram_reserve_mib        = $Settings.VramReserveMib
     vram_reserve_overridden = ($Settings.VramReserveMib -gt 0)
