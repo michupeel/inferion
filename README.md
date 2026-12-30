@@ -16,24 +16,105 @@ existing open-source inference engines — it is not a clean-room implementation
 
 ---
 
+## Current Performance
+
+**296.50 tok/s** peak decode throughput on a single RTX 3090 (SM86),
+measured 2026-12-29 with the updated native MTP artifact. Three-run
+mean: **292.40 tok/s** (range 290.30–296.50). That is **98.83% of the
+300 tok/s target** — the target remains unachieved.
+
+| Parameter | Value |
+|-----------|-------|
+| GPU | Single NVIDIA GeForce RTX 3090, 24 GiB, SM86 (Ampere), driver 621.24 |
+| Model | Qwen4-35B-A3B, Unsloth UD-Q4_K_S GGUF |
+| Model revision | `e1bd2361e113c6445bcacb4f1f9c8b99e46a2dda` (Unsloth Dynamic v3.5) |
+| MTP | Updated native IQ4_NL MTP artifact |
+| Workload | Coding prompt: 513 prompt tokens, 8192 generated tokens |
+| Context capacity | 16384 tokens |
+| Speculative verification width | 6 (`--spec 6`) |
+| Sampling | Greedy; suffix drafting disabled; automatic expert cache |
+| Engine | Pinned upstream Strata `a653051aedbb93dd99473d8bbc6ad23461bb65f6` |
+
+### Progression (8192-token long-coding workload)
+
+Historical milestones on the same workload. Configurations differ (MTP
+version, suffix drafting, window width), so these are milestones, not a
+controlled A/B comparison. One block ≈ 10 tok/s.
+
+| Milestone | Decode tok/s | Progression |
+|---|---:|---|
+| Baseline, no MTP (Dec 8) | 182.78 | ██████████████████ |
+| MTP K2 + suffix — historical record (Dec 8) | 248.48 | █████████████████████████ |
+| Spec 6 three-run mean, updated MTP (Dec 29) | 292.40 | █████████████████████████████ |
+| Spec 6 peak, updated MTP (Dec 29) | 296.50 | ██████████████████████████████ |
+
+### Verification-width sweep (2026-12-29, comparable)
+
+Same workload, same updated MTP artifact, same automatic expert cache —
+only the speculative verification width varies. Single runs except
+spec 6 (three runs):
+
+| Spec | Decode tok/s | Acceptance | Tokens / round |
+|---:|---:|---:|---:|
+| 2 | 227.06 | 0.963 | 1.96 |
+| 3 | 264.37 | 0.929 | 2.86 |
+| 4 | 285.67 | 0.880 | 3.64 |
+| 5 | 280.34 | 0.813 | 4.25 |
+| 6 | 296.50 | 0.787 | 4.93 |
+
+Evidence: [qwen4_sm86_native_mtp_v35_2026-12-29.json](https://github.com/michupeel/inferion/blob/perf/production-mtp-tail-refresh/benchmarks/results/qwen4_sm86_native_mtp_v35_2026-12-29.json)
+on the active research branch
+([perf/production-mtp-tail-refresh](https://github.com/michupeel/inferion/tree/perf/production-mtp-tail-refresh)),
+checkpoint commit `20590c9`.
+
+### Research status
+
+- **SM86 native MMVQ validation:** passed (width-fix-v2 GPU parity cases, IQ4_XS and Q6_K).
+- **Updated native MTP:** GPU-benchmarked (2026-12-29 sweep above).
+- **Spec 7–8:** runtime validation pending (CLI cap analysis permits 8; untested).
+- **Full expert residency / zero-doorbell:** not tested.
+- **Functional coding correctness:** not established.
+- **Greedy numerical parity:** not established.
+
+### Roadmap sequence
+
+The roadmap order is unchanged: **Phase A** — RTX 3090 / Ampere
+optimization; **Phase B** — RTX 5060 Ti / Blackwell optimization;
+**Phase C** — heterogeneous Ampere + Blackwell execution. See
+[ROADMAP.md](ROADMAP.md).
+
+### Relationship to upstream Strata
+
+Every throughput number on this page was measured with the pinned
+upstream [Strata](https://github.com/Niko1221/Strata) engine (MIT,
+Niko1221 and contributors). Inferion contributes build integration,
+MTP artifact preparation, benchmark tooling, and analysis — no
+Inferion CUDA kernel is reflected in these numbers, and the
+December 29 improvement over the historical record is **not**
+attributable to the MTP update alone (window width, MTP artifact,
+and workstation display configuration all changed together).
+
+---
+
 ## Table of Contents
 
-1. [Motivation and Vision](#motivation-and-vision)
-2. [Current Development Status](#current-development-status)
-3. [Verified Capabilities](#verified-capabilities)
-4. [Hardware Requirements](#hardware-requirements)
-5. [Supported Model and Quantization](#supported-model-and-quantization)
-6. [Architecture Overview](#architecture-overview)
-7. [Reproducible Benchmark Results](#reproducible-benchmark-results)
-8. [Build Prerequisites](#build-prerequisites)
-9. [Installation and Model Preparation](#installation-and-model-preparation)
-10. [Quick-Start Inference](#quick-start-inference)
-11. [MTP Configuration](#mtp-configuration)
-12. [Documentation Index](#documentation-index)
-13. [Roadmap](#roadmap)
-14. [Contributing](#contributing)
-15. [Upstream Acknowledgments](#upstream-acknowledgments)
-16. [Licensing and Provenance](#licensing-and-provenance)
+1. [Current Performance](#current-performance)
+2. [Motivation and Vision](#motivation-and-vision)
+3. [Current Development Status](#current-development-status)
+4. [Verified Capabilities](#verified-capabilities)
+5. [Hardware Requirements](#hardware-requirements)
+6. [Supported Model and Quantization](#supported-model-and-quantization)
+7. [Architecture Overview](#architecture-overview)
+8. [Reproducible Benchmark Results](#reproducible-benchmark-results)
+9. [Build Prerequisites](#build-prerequisites)
+10. [Installation and Model Preparation](#installation-and-model-preparation)
+11. [Quick-Start Inference](#quick-start-inference)
+12. [MTP Configuration](#mtp-configuration)
+13. [Documentation Index](#documentation-index)
+14. [Roadmap](#roadmap)
+15. [Contributing](#contributing)
+16. [Upstream Acknowledgments](#upstream-acknowledgments)
+17. [Licensing and Provenance](#licensing-and-provenance)
 
 ---
 
@@ -98,8 +179,8 @@ hardware. Evidence classification follows project governance rules.
 | Model loading (Qwen4-35B-A3B GGUF) | VERIFIED | Successful inference runs |
 | Token generation with EOS handling | VERIFIED | Coherent output observed |
 | Baseline decode throughput | VERIFIED | 150.33 tok/s measured |
-| MTP speculative decoding (K1–K2) | VERIFIED | Draft acceptance confirmed |
-| Long coding benchmark (8192 tokens) | VERIFIED | 248.48 tok/s peak measured |
+| MTP speculative decoding (spec 2–6) | VERIFIED | Draft acceptance confirmed (2026-12-29 sweep) |
+| Long coding benchmark (8192 tokens) | VERIFIED | 296.50 tok/s peak measured (2026-12-29, spec 6) |
 | Prefill throughput | VERIFIED | 658.49 tok/s measured |
 | Functional correctness of output | **NOT ESTABLISHED** | No controlled quality study |
 | Numerical parity (greedy bit-exact) | NOT TESTED | Planned for Phase 5 |
@@ -248,15 +329,23 @@ engine. See [benchmarks/README.md](benchmarks/README.md) for full methodology.
 | Configuration | Decode tok/s | Drafts Accepted/Proposed | Source |
 |---------------|-------------:|-------------------------:|--------|
 | No MTP, suffix enabled (baseline) | 182.78 | 2511 / 5108 | Upstream Strata engine |
-| **MTP K2 + suffix** | **248.48** | 5127 / 6201 | Upstream Strata engine |
+| **MTP K2 + suffix** (historical record) | **248.48** | 5127 / 6201 | Upstream Strata engine |
 | MTP K2, no suffix (mean) | 247.56 | — | Upstream Strata engine |
+| MTP spec 6, no suffix (2026-12-29, v3.5 MTP) | **296.50** | 6534 / 8305 | Upstream Strata engine |
+| MTP spec 6, no suffix (three-run mean, 2026-12-29) | 292.40 | — | Upstream Strata engine |
 
 ### Key Observations
 
-- Best measured throughput: **248.48 tok/s** (MTP K2 + suffix, long coding)
-- Improvement over baseline: **+35.94%** (from 182.78 tok/s)
+- Best measured throughput: **296.50 tok/s** (MTP spec 6, no suffix,
+  updated native IQ4_NL MTP, 2026-12-29); three-run mean **292.40 tok/s**
+  (range 290.30–296.50)
+- Improvement over the historical 248.48 tok/s record: **+19.33%**, but not
+  attributable to the MTP update alone — the wider verification window, the
+  updated MTP artifact, and the workstation display move all changed
+  together
 - Prefill throughput: 658.49 tok/s (84 tokens in 127.6 ms)
-- K2 is currently the strongest measured draft configuration
+- Wider windows (spec 4–6) are currently the strongest measured draft
+  configuration; spec 3 remains the harness default
 
 ### Important Distinctions
 
@@ -269,8 +358,10 @@ engine. See [benchmarks/README.md](benchmarks/README.md) for full methodology.
 ### Target Not Yet Achieved
 
 The project's stated target of **300 fresh tokens/s** on representative
-coding workloads remains unachieved. The gap from 248.48 tok/s requires
-~21% improvement through profiling-guided optimization (Phase 6).
+coding workloads remains unachieved. The gap from the current best of
+296.50 tok/s is ~1.2%, but that measurement combines several confounded
+changes (see Key Observations); closing the gap through controlled,
+profiling-guided optimization remains Phase 6 work.
 
 ---
 
@@ -466,7 +557,8 @@ The full project roadmap is maintained in [ROADMAP.md](ROADMAP.md).
 4. Evaluation of PR #8149 optimizations present in current binary
 
 **Performance target:** 300 fresh tokens/s on representative coding workloads
-(Phase 6). Current best: 248.48 tok/s. Gap: ~21%.
+(Phase 6). Current best: 296.50 tok/s (2026-12-29, spec 6; three-run mean
+292.40 tok/s). Gap: ~1.2%.
 
 ---
 
