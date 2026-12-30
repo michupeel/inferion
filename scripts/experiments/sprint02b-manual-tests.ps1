@@ -138,6 +138,35 @@ function Test-ExperimentPaths {
 }
 
 # ---------------------------------------------------------------------------
+# Provenance helpers (AGENTS.md 5): record what was actually used, never paths
+# that leak private filesystem layout beyond the resolved locations above.
+# ---------------------------------------------------------------------------
+
+function Read-PreparedManifest {
+    param([Parameter(Mandatory)][string]$Path)
+    # Returns $null when the manifest is absent or unreadable; provenance gaps
+    # are recorded as missing, never invented.
+    try {
+        if (Test-Path -LiteralPath $Path) { return (Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json) }
+    } catch { }
+    return $null
+}
+
+function Get-ActualExpertSlots {
+    param([Parameter(Mandatory)][string]$LogPath)
+    # The engine prints the slot count it actually accepted, which differs from
+    # the requested --expert-cache value when the auto policy sizes the cache
+    # (or when a fixed request is reduced). Both phrasings are accepted.
+    try {
+        foreach ($line in (Get-Content -LiteralPath $LogPath -ErrorAction Stop)) {
+            if ($line -match '->\s*(\d+)\s+slots\b') { return [int]$Matches[1] }
+            if ($line -match 'expert cache\s+(\d+)\s+slots') { return [int]$Matches[1] }
+        }
+    } catch { }
+    return $null
+}
+
+# ---------------------------------------------------------------------------
 # Safety preflight: host RAM, commit headroom, GPU idleness, competing processes
 # ---------------------------------------------------------------------------
 
@@ -490,6 +519,29 @@ $gitCommit = ''
 try { $gitCommit = (& git -C $repoRoot rev-parse --short HEAD 2>$null) } catch { $gitCommit = '' }
 $exeHash = ''
 try { $exeHash = (Get-FileHash -LiteralPath $Paths.StrataExe -Algorithm SHA256).Hash } catch { $exeHash = '' }
+$promptHash = ''
+try { $promptHash = (Get-FileHash -LiteralPath $Paths.PromptIds -Algorithm SHA256).Hash } catch { $promptHash = '' }
+$promptIdCount = $null
+try {
+    $rawIds = (Get-Content -LiteralPath $Paths.PromptIds -Raw).Trim()
+    if ($rawIds) { $promptIdCount = @($rawIds -split ',').Count }
+} catch { $promptIdCount = $null }
+
+# Artifact provenance from the prepared manifests. Only file names, sizes and
+# hashes are recorded: the manifests embed private absolute source paths.
+$artifactManifest = Read-PreparedManifest -Path (Join-Path $Paths.ArtifactDir 'prepared.json')
+$artifactShards = $null
+if ($artifactManifest -and $artifactManifest.shards) {
+    $artifactShards = @($artifactManifest.shards | ForEach-Object {
+        [ordered]@{
+            name          = (Split-Path -Leaf $_.path)
+            bytes         = $_.bytes
+            header_sha256 = $_.header_sha256
+        }
+    })
+}
+$mtpManifest = Read-PreparedManifest -Path (Join-Path $Paths.MtpDir 'prepared.json')
+$actualSlots = Get-ActualExpertSlots -LogPath $logPath
 
 $meta = [ordered]@{
     experiment              = $Experiment
@@ -499,14 +551,26 @@ $meta = [ordered]@{
     max_new                 = $Settings.MaxNew
     spec                    = $Settings.Spec
     expert_cache            = $Settings.ExpertCache
+    actual_expert_slots     = $actualSlots
     vram_reserve_mib        = $Settings.VramReserveMib
     vram_reserve_overridden = ($Settings.VramReserveMib -gt 0)
     device_id               = 0
     executable              = $Paths.StrataExe
     executable_sha256       = $exeHash
     repository_head         = $gitCommit
+    artifact_id             = (Split-Path -Leaf $Paths.ArtifactDir)
+    artifact_strata_pin     = $(if ($artifactManifest) { $artifactManifest.strata_pin } else { $null })
+    artifact_prepared_id    = $(if ($artifactManifest) { $artifactManifest.id } else { $null })
+    artifact_shards         = $artifactShards
+    ple_source              = (Split-Path -Leaf $Paths.PleGguf)
     mtp_artifact            = $Paths.MtpDir
+    mtp_experts_format      = $(if ($mtpManifest) { $mtpManifest.ExpertsFormat } else { $null })
+    mtp_tensor_count        = $(if ($mtpManifest) { $mtpManifest.TensorCount } else { $null })
+    mtp_validated           = $(if ($mtpManifest) { $mtpManifest.Validated } else { $null })
+    mtp_source_gguf         = $(if ($mtpManifest -and $mtpManifest.SourceGGUF) { Split-Path -Leaf $mtpManifest.SourceGGUF } else { $null })
     prompt_ids              = $Paths.PromptIds
+    prompt_ids_sha256       = $promptHash
+    prompt_id_count         = $promptIdCount
     log_file                = $logPath
     command_line            = $commandLine
     exit_code               = $exitCode
