@@ -442,8 +442,14 @@ foreach ($name in @('STRATA_WDDM_VRAM_FLOOR', 'STRATA_SM86_PERF', 'STRATA_VERIFY
 
 $exitCode = 1
 try {
-    & $Paths.StrataExe @Arguments 2>&1 | Tee-Object -FilePath $logPath
-    $exitCode = $LASTEXITCODE
+    $previousEA = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $Paths.StrataExe @Arguments 2>&1 | Tee-Object -FilePath $logPath -ErrorAction Stop
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousEA
+    }
 } catch {
     Write-Host "ENGINE ERROR: $_" -ForegroundColor Red
     $exitCode = 1
